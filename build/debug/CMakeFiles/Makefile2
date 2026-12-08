@@ -76,6 +76,7 @@ all: CMakeFiles/phase06_expire.dir/all
 all: CMakeFiles/phase07_compaction.dir/all
 all: CMakeFiles/phase07_reclaim.dir/all
 all: CMakeFiles/tsdb_bench.dir/all
+all: CMakeFiles/mp_write_bench.dir/all
 all: CMakeFiles/phase08_workloads.dir/all
 all: CMakeFiles/phase08_bench.dir/all
 all: CMakeFiles/phase08_fault.dir/all
@@ -111,6 +112,7 @@ clean: CMakeFiles/phase06_expire.dir/clean
 clean: CMakeFiles/phase07_compaction.dir/clean
 clean: CMakeFiles/phase07_reclaim.dir/clean
 clean: CMakeFiles/tsdb_bench.dir/clean
+clean: CMakeFiles/mp_write_bench.dir/clean
 clean: CMakeFiles/phase08_workloads.dir/clean
 clean: CMakeFiles/phase08_bench.dir/clean
 clean: CMakeFiles/phase08_fault.dir/clean
@@ -135,7 +137,7 @@ clean: CMakeFiles/crash_probe.dir/clean
 CMakeFiles/tsdb.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tsdb.dir/build.make CMakeFiles/tsdb.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tsdb.dir/build.make CMakeFiles/tsdb.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=56,57,58,59,60,61,62,63,64,65 "Built target tsdb"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=58,59,60,61,62,63,64,65,66,67 "Built target tsdb"
 .PHONY : CMakeFiles/tsdb.dir/all
 
 # Build rule for subdir invocation for target.
@@ -161,7 +163,7 @@ CMakeFiles/tsdb.dir/clean:
 CMakeFiles/phase01_contract.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase01_contract.dir/build.make CMakeFiles/phase01_contract.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase01_contract.dir/build.make CMakeFiles/phase01_contract.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=5,6,7 "Built target phase01_contract"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=7,8,9 "Built target phase01_contract"
 .PHONY : CMakeFiles/phase01_contract.dir/all
 
 # Build rule for subdir invocation for target.
@@ -187,7 +189,7 @@ CMakeFiles/phase01_contract.dir/clean:
 CMakeFiles/phase02_validation.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase02_validation.dir/build.make CMakeFiles/phase02_validation.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase02_validation.dir/build.make CMakeFiles/phase02_validation.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=8,9,10 "Built target phase02_validation"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=10,11,12 "Built target phase02_validation"
 .PHONY : CMakeFiles/phase02_validation.dir/all
 
 # Build rule for subdir invocation for target.
@@ -213,7 +215,7 @@ CMakeFiles/phase02_validation.dir/clean:
 CMakeFiles/phase03_commit.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase03_commit.dir/build.make CMakeFiles/phase03_commit.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase03_commit.dir/build.make CMakeFiles/phase03_commit.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=11,12 "Built target phase03_commit"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=13,14 "Built target phase03_commit"
 .PHONY : CMakeFiles/phase03_commit.dir/all
 
 # Build rule for subdir invocation for target.
@@ -239,7 +241,7 @@ CMakeFiles/phase03_commit.dir/clean:
 CMakeFiles/phase04_segment.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase04_segment.dir/build.make CMakeFiles/phase04_segment.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase04_segment.dir/build.make CMakeFiles/phase04_segment.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=15,16 "Built target phase04_segment"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=17,18 "Built target phase04_segment"
 .PHONY : CMakeFiles/phase04_segment.dir/all
 
 # Build rule for subdir invocation for target.
@@ -265,7 +267,7 @@ CMakeFiles/phase04_segment.dir/clean:
 CMakeFiles/phase04_publish.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase04_publish.dir/build.make CMakeFiles/phase04_publish.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase04_publish.dir/build.make CMakeFiles/phase04_publish.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=13,14 "Built target phase04_publish"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=15,16 "Built target phase04_publish"
 .PHONY : CMakeFiles/phase04_publish.dir/all
 
 # Build rule for subdir invocation for target.
@@ -291,7 +293,7 @@ CMakeFiles/phase04_publish.dir/clean:
 CMakeFiles/phase05_query.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase05_query.dir/build.make CMakeFiles/phase05_query.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase05_query.dir/build.make CMakeFiles/phase05_query.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=19,20,21 "Built target phase05_query"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=21,22,23 "Built target phase05_query"
 .PHONY : CMakeFiles/phase05_query.dir/all
 
 # Build rule for subdir invocation for target.
@@ -317,7 +319,7 @@ CMakeFiles/phase05_query.dir/clean:
 CMakeFiles/phase05_fault.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase05_fault.dir/build.make CMakeFiles/phase05_fault.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase05_fault.dir/build.make CMakeFiles/phase05_fault.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=17,18 "Built target phase05_fault"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=19,20 "Built target phase05_fault"
 .PHONY : CMakeFiles/phase05_fault.dir/all
 
 # Build rule for subdir invocation for target.
@@ -343,7 +345,7 @@ CMakeFiles/phase05_fault.dir/clean:
 CMakeFiles/phase06_snapshot.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase06_snapshot.dir/build.make CMakeFiles/phase06_snapshot.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase06_snapshot.dir/build.make CMakeFiles/phase06_snapshot.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=24,25 "Built target phase06_snapshot"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=26,27 "Built target phase06_snapshot"
 .PHONY : CMakeFiles/phase06_snapshot.dir/all
 
 # Build rule for subdir invocation for target.
@@ -369,7 +371,7 @@ CMakeFiles/phase06_snapshot.dir/clean:
 CMakeFiles/phase06_expire.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase06_expire.dir/build.make CMakeFiles/phase06_expire.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase06_expire.dir/build.make CMakeFiles/phase06_expire.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=22,23 "Built target phase06_expire"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=24,25 "Built target phase06_expire"
 .PHONY : CMakeFiles/phase06_expire.dir/all
 
 # Build rule for subdir invocation for target.
@@ -395,7 +397,7 @@ CMakeFiles/phase06_expire.dir/clean:
 CMakeFiles/phase07_compaction.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase07_compaction.dir/build.make CMakeFiles/phase07_compaction.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase07_compaction.dir/build.make CMakeFiles/phase07_compaction.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=26,27 "Built target phase07_compaction"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=28,29 "Built target phase07_compaction"
 .PHONY : CMakeFiles/phase07_compaction.dir/all
 
 # Build rule for subdir invocation for target.
@@ -421,7 +423,7 @@ CMakeFiles/phase07_compaction.dir/clean:
 CMakeFiles/phase07_reclaim.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase07_reclaim.dir/build.make CMakeFiles/phase07_reclaim.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase07_reclaim.dir/build.make CMakeFiles/phase07_reclaim.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=28,29 "Built target phase07_reclaim"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=30,31 "Built target phase07_reclaim"
 .PHONY : CMakeFiles/phase07_reclaim.dir/all
 
 # Build rule for subdir invocation for target.
@@ -447,7 +449,7 @@ CMakeFiles/phase07_reclaim.dir/clean:
 CMakeFiles/tsdb_bench.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tsdb_bench.dir/build.make CMakeFiles/tsdb_bench.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/tsdb_bench.dir/build.make CMakeFiles/tsdb_bench.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=66,67,68 "Built target tsdb_bench"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=68,69,70 "Built target tsdb_bench"
 .PHONY : CMakeFiles/tsdb_bench.dir/all
 
 # Build rule for subdir invocation for target.
@@ -467,13 +469,39 @@ CMakeFiles/tsdb_bench.dir/clean:
 .PHONY : CMakeFiles/tsdb_bench.dir/clean
 
 #=============================================================================
+# Target rules for target CMakeFiles/mp_write_bench.dir
+
+# All Build rule for target.
+CMakeFiles/mp_write_bench.dir/all: CMakeFiles/tsdb.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mp_write_bench.dir/build.make CMakeFiles/mp_write_bench.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mp_write_bench.dir/build.make CMakeFiles/mp_write_bench.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=5,6 "Built target mp_write_bench"
+.PHONY : CMakeFiles/mp_write_bench.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/mp_write_bench.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/zym/database/db-project2/build/debug/CMakeFiles 12
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/mp_write_bench.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/zym/database/db-project2/build/debug/CMakeFiles 0
+.PHONY : CMakeFiles/mp_write_bench.dir/rule
+
+# Convenience name for target.
+mp_write_bench: CMakeFiles/mp_write_bench.dir/rule
+.PHONY : mp_write_bench
+
+# clean rule for target.
+CMakeFiles/mp_write_bench.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mp_write_bench.dir/build.make CMakeFiles/mp_write_bench.dir/clean
+.PHONY : CMakeFiles/mp_write_bench.dir/clean
+
+#=============================================================================
 # Target rules for target CMakeFiles/phase08_workloads.dir
 
 # All Build rule for target.
 CMakeFiles/phase08_workloads.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_workloads.dir/build.make CMakeFiles/phase08_workloads.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_workloads.dir/build.make CMakeFiles/phase08_workloads.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=36,37,38 "Built target phase08_workloads"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=38,39,40 "Built target phase08_workloads"
 .PHONY : CMakeFiles/phase08_workloads.dir/all
 
 # Build rule for subdir invocation for target.
@@ -499,7 +527,7 @@ CMakeFiles/phase08_workloads.dir/clean:
 CMakeFiles/phase08_bench.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_bench.dir/build.make CMakeFiles/phase08_bench.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_bench.dir/build.make CMakeFiles/phase08_bench.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=30,31 "Built target phase08_bench"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=32,33 "Built target phase08_bench"
 .PHONY : CMakeFiles/phase08_bench.dir/all
 
 # Build rule for subdir invocation for target.
@@ -525,7 +553,7 @@ CMakeFiles/phase08_bench.dir/clean:
 CMakeFiles/phase08_fault.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_fault.dir/build.make CMakeFiles/phase08_fault.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_fault.dir/build.make CMakeFiles/phase08_fault.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=32,33 "Built target phase08_fault"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=34,35 "Built target phase08_fault"
 .PHONY : CMakeFiles/phase08_fault.dir/all
 
 # Build rule for subdir invocation for target.
@@ -551,7 +579,7 @@ CMakeFiles/phase08_fault.dir/clean:
 CMakeFiles/phase08_metrics.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_metrics.dir/build.make CMakeFiles/phase08_metrics.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase08_metrics.dir/build.make CMakeFiles/phase08_metrics.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=34,35 "Built target phase08_metrics"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=36,37 "Built target phase08_metrics"
 .PHONY : CMakeFiles/phase08_metrics.dir/all
 
 # Build rule for subdir invocation for target.
@@ -577,7 +605,7 @@ CMakeFiles/phase08_metrics.dir/clean:
 CMakeFiles/phase09_fault_matrix.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_fault_matrix.dir/build.make CMakeFiles/phase09_fault_matrix.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_fault_matrix.dir/build.make CMakeFiles/phase09_fault_matrix.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=41,42,43 "Built target phase09_fault_matrix"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=43,44,45 "Built target phase09_fault_matrix"
 .PHONY : CMakeFiles/phase09_fault_matrix.dir/all
 
 # Build rule for subdir invocation for target.
@@ -603,7 +631,7 @@ CMakeFiles/phase09_fault_matrix.dir/clean:
 CMakeFiles/phase09_recovery.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_recovery.dir/build.make CMakeFiles/phase09_recovery.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_recovery.dir/build.make CMakeFiles/phase09_recovery.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=44,45 "Built target phase09_recovery"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=46,47 "Built target phase09_recovery"
 .PHONY : CMakeFiles/phase09_recovery.dir/all
 
 # Build rule for subdir invocation for target.
@@ -629,7 +657,7 @@ CMakeFiles/phase09_recovery.dir/clean:
 CMakeFiles/phase09_auto_flush.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_auto_flush.dir/build.make CMakeFiles/phase09_auto_flush.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_auto_flush.dir/build.make CMakeFiles/phase09_auto_flush.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=39,40 "Built target phase09_auto_flush"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=41,42 "Built target phase09_auto_flush"
 .PHONY : CMakeFiles/phase09_auto_flush.dir/all
 
 # Build rule for subdir invocation for target.
@@ -655,7 +683,7 @@ CMakeFiles/phase09_auto_flush.dir/clean:
 CMakeFiles/remaining_four_fixes.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/remaining_four_fixes.dir/build.make CMakeFiles/remaining_four_fixes.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/remaining_four_fixes.dir/build.make CMakeFiles/remaining_four_fixes.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=52,53 "Built target remaining_four_fixes"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=54,55 "Built target remaining_four_fixes"
 .PHONY : CMakeFiles/remaining_four_fixes.dir/all
 
 # Build rule for subdir invocation for target.
@@ -681,7 +709,7 @@ CMakeFiles/remaining_four_fixes.dir/clean:
 CMakeFiles/phase09_streaming_recovery.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_streaming_recovery.dir/build.make CMakeFiles/phase09_streaming_recovery.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/phase09_streaming_recovery.dir/build.make CMakeFiles/phase09_streaming_recovery.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=46,47 "Built target phase09_streaming_recovery"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=48,49 "Built target phase09_streaming_recovery"
 .PHONY : CMakeFiles/phase09_streaming_recovery.dir/all
 
 # Build rule for subdir invocation for target.
@@ -733,7 +761,7 @@ CMakeFiles/fix_batch_regression.dir/clean:
 CMakeFiles/small_remaining_fixes.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/small_remaining_fixes.dir/build.make CMakeFiles/small_remaining_fixes.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/small_remaining_fixes.dir/build.make CMakeFiles/small_remaining_fixes.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=54,55 "Built target small_remaining_fixes"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=56,57 "Built target small_remaining_fixes"
 .PHONY : CMakeFiles/small_remaining_fixes.dir/all
 
 # Build rule for subdir invocation for target.
@@ -759,7 +787,7 @@ CMakeFiles/small_remaining_fixes.dir/clean:
 CMakeFiles/write_group_commit.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/write_group_commit.dir/build.make CMakeFiles/write_group_commit.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/write_group_commit.dir/build.make CMakeFiles/write_group_commit.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=69,70 "Built target write_group_commit"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=71,72 "Built target write_group_commit"
 .PHONY : CMakeFiles/write_group_commit.dir/all
 
 # Build rule for subdir invocation for target.
@@ -785,7 +813,7 @@ CMakeFiles/write_group_commit.dir/clean:
 CMakeFiles/query_concurrency_pool.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/query_concurrency_pool.dir/build.make CMakeFiles/query_concurrency_pool.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/query_concurrency_pool.dir/build.make CMakeFiles/query_concurrency_pool.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=48,49 "Built target query_concurrency_pool"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=50,51 "Built target query_concurrency_pool"
 .PHONY : CMakeFiles/query_concurrency_pool.dir/all
 
 # Build rule for subdir invocation for target.
@@ -811,7 +839,7 @@ CMakeFiles/query_concurrency_pool.dir/clean:
 CMakeFiles/recovery_probe.dir/all: CMakeFiles/tsdb.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/recovery_probe.dir/build.make CMakeFiles/recovery_probe.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/recovery_probe.dir/build.make CMakeFiles/recovery_probe.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=50,51 "Built target recovery_probe"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/home/zym/database/db-project2/build/debug/CMakeFiles --progress-num=52,53 "Built target recovery_probe"
 .PHONY : CMakeFiles/recovery_probe.dir/all
 
 # Build rule for subdir invocation for target.

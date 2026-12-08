@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/mp_write_bench.dir/bench/mp_write_bench.cpp.o -o mp_write_bench  libtsdb.a 

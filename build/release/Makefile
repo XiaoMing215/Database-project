@@ -296,6 +296,19 @@ tsdb_bench/fast:
 .PHONY : tsdb_bench/fast
 
 #=============================================================================
+# Target rules for targets named mp_write_bench
+
+# Build rule for target.
+mp_write_bench: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 mp_write_bench
+.PHONY : mp_write_bench
+
+# fast build rule for target.
+mp_write_bench/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mp_write_bench.dir/build.make CMakeFiles/mp_write_bench.dir/build
+.PHONY : mp_write_bench/fast
+
+#=============================================================================
 # Target rules for targets named phase08_workloads
 
 # Build rule for target.
@@ -513,6 +526,30 @@ bench/crash_probe.s: bench/crash_probe.cpp.s
 bench/crash_probe.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/crash_probe.dir/build.make CMakeFiles/crash_probe.dir/bench/crash_probe.cpp.s
 .PHONY : bench/crash_probe.cpp.s
+
+bench/mp_write_bench.o: bench/mp_write_bench.cpp.o
+.PHONY : bench/mp_write_bench.o
+
+# target to build an object file
+bench/mp_write_bench.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mp_write_bench.dir/build.make CMakeFiles/mp_write_bench.dir/bench/mp_write_bench.cpp.o
+.PHONY : bench/mp_write_bench.cpp.o
+
+bench/mp_write_bench.i: bench/mp_write_bench.cpp.i
+.PHONY : bench/mp_write_bench.i
+
+# target to preprocess a source file
+bench/mp_write_bench.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mp_write_bench.dir/build.make CMakeFiles/mp_write_bench.dir/bench/mp_write_bench.cpp.i
+.PHONY : bench/mp_write_bench.cpp.i
+
+bench/mp_write_bench.s: bench/mp_write_bench.cpp.s
+.PHONY : bench/mp_write_bench.s
+
+# target to generate assembly for a file
+bench/mp_write_bench.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mp_write_bench.dir/build.make CMakeFiles/mp_write_bench.dir/bench/mp_write_bench.cpp.s
+.PHONY : bench/mp_write_bench.cpp.s
 
 bench/recovery_probe.o: bench/recovery_probe.cpp.o
 .PHONY : bench/recovery_probe.o
@@ -1446,6 +1483,7 @@ help:
 	@echo "... test"
 	@echo "... crash_probe"
 	@echo "... fix_batch_regression"
+	@echo "... mp_write_bench"
 	@echo "... phase01_contract"
 	@echo "... phase02_validation"
 	@echo "... phase03_commit"
@@ -1475,6 +1513,9 @@ help:
 	@echo "... bench/crash_probe.o"
 	@echo "... bench/crash_probe.i"
 	@echo "... bench/crash_probe.s"
+	@echo "... bench/mp_write_bench.o"
+	@echo "... bench/mp_write_bench.i"
+	@echo "... bench/mp_write_bench.s"
 	@echo "... bench/recovery_probe.o"
 	@echo "... bench/recovery_probe.i"
 	@echo "... bench/recovery_probe.s"

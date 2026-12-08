@@ -11,6 +11,7 @@
 /home/zym/database/db-project2/build/release/CMakeFiles/phase07_compaction.dir
 /home/zym/database/db-project2/build/release/CMakeFiles/phase07_reclaim.dir
 /home/zym/database/db-project2/build/release/CMakeFiles/tsdb_bench.dir
+/home/zym/database/db-project2/build/release/CMakeFiles/mp_write_bench.dir
 /home/zym/database/db-project2/build/release/CMakeFiles/phase08_workloads.dir
 /home/zym/database/db-project2/build/release/CMakeFiles/phase08_bench.dir
 /home/zym/database/db-project2/build/release/CMakeFiles/phase08_fault.dir

@@ -59,6 +59,7 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/phase07_compaction.dir/DependInfo.cmake"
   "CMakeFiles/phase07_reclaim.dir/DependInfo.cmake"
   "CMakeFiles/tsdb_bench.dir/DependInfo.cmake"
+  "CMakeFiles/mp_write_bench.dir/DependInfo.cmake"
   "CMakeFiles/phase08_workloads.dir/DependInfo.cmake"
   "CMakeFiles/phase08_bench.dir/DependInfo.cmake"
   "CMakeFiles/phase08_fault.dir/DependInfo.cmake"
