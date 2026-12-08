@@ -1,0 +1,76 @@
+# 时序数据库项目 12 月 3 日汇报稿（约 5 分钟）
+
+老师好。上次汇报时，我们已经完成了时序数据库的基本写入、持久化、查询、聚合和故障恢复，但还暴露出三个主要问题：不同分片写入被全局协调锁串行化，小批量写入每个请求都需要单独同步日志，以及并发查询可能同时展开过多 Segment。12 月 3 日之前，我们围绕这三个问题完成了 benchmark 定位、局部改造和回归验证。
+
+## 一、系统当前的基本架构
+
+系统是单机、磁盘持久化的时序数据库。写入流程是：
+
+```text
+WriteBatch
+  -> 按输入顺序校验时间戳和过期边界
+  -> 稳定哈希路由到 Shard
+  -> Shard WAL 写 PREPARE
+  -> Commit Log 写 COMMIT
+  -> MemTable 发布统一版本
+  -> Flush 生成 Segment
+  -> Manifest / Checkpoint 发布
+  -> 同窗口 Compaction 和延迟回收
+```
+
+系统始终保持三个核心正确性条件：同一序列的时间戳必须严格递增；低于过期边界的点必须拒绝；一个批次只要有一个非法点，整个批次都不生效。跨 Shard 的提交由 Commit Log 中的 COMMIT 决定，单独存在的 PREPARE 不会被恢复为可见数据。
+
+## 二、上次汇报后如何用 benchmark 定位问题
+
+我们没有只看一个总吞吐数字，而是把 benchmark 拆成多个阶段。每轮使用新的数据库目录，固定随机种子，先预热，再执行写入、查询或混合负载；结束后先在线扫描核对点数、顺序和值，再关闭数据库、重开并再次核对。只有两次核对都成功，结果才标记为 `correctness=true`。
+
+当前 benchmark 输出以下阶段：打开数据库、预热、预加载、正式工作负载、最终 Flush、最终 Compaction、在线正确性核对、关闭、恢复打开和恢复核对。写入内部还拆成队列等待、校验与 reservation、编号分配、Shard PREPARE、Commit Log、APPLY/PUBLISH；查询拆成许可等待、快照和 Segment 定位、Cursor 消费；后台维护则分别记录 Flush 和 Compaction 时间。
+
+这样可以区分“真正的磁盘同步慢”，还是“排队、编码、锁等待或查询来源构造慢”。benchmark 同时记录 WAL/Commit Log 的字节数、fsync 次数和耗时、各 Shard 负载、Segment 数量、块读取、恢复时间以及正确性结果。
+
+这里有几类问题采用的是成熟、经典的工程解法，没有把它们包装成新的算法：日志同步次数过多使用 Group Commit；并发查询数量控制使用有界许可池；跨分片数据提交继续使用 WAL PREPARE 加 Commit Log COMMIT。这些方案的重点不是重新发明协议，而是把它们放进现有的原子性、快照和恢复不变量中，并用 benchmark 验证实现代价。
+
+## 三、三个问题的定位和修复
+
+### 1. 全局协调锁导致分片不能并行
+
+早期实现从校验一直持有同一把协调锁，直到各 Shard PREPARE、Commit Log、APPLY 全部完成。benchmark 中多写线程的协调器等待时间明显偏高，因此确认瓶颈不是分片路由，而是 WAL 同步期间仍被全局锁串行化。
+
+现在写入和 `ExpireBefore` 先进入一个有界 mutation 队列。队列只负责确定校验、reservation、版本和发布顺序；日志同步不再持有数据库全局状态锁。提交组内，不同 Shard 的 PREPARE 由固定的 Shard 工作线程并行处理，最多使用 4 个常驻线程，不为每个请求创建线程。同一 Shard 内仍然按版本顺序追加，避免破坏序列顺序。
+
+### 2. 小批量写入缺少 Group Commit
+
+早期每个请求分别同步各 Shard WAL 和 Commit Log。对于 batch 很小的场景，fsync 次数成为主要成本，而且增加 batch 大小后吞吐明显提升，说明问题属于同步次数而不是数据校验本身。
+
+现在协调线程会在很短的时间窗内收集连续写请求，默认最多 64 个请求、等待 200 微秒。同一 Shard 的多个 PREPARE 一次追加并同步，整组 COMMIT 记录一次追加并同步。每个请求仍然保留独立的 CommitVersion、独立错误结果和独立记录边界，没有通过关闭同步来换取性能。
+
+如果组内某个 Shard PREPARE 失败，则不写任何 COMMIT；如果 Commit Log 同步结果不确定，则整组进入 `OutcomeUnknown` 和 fatal 状态，要求重开确认。这保证了 Group Commit 只减少同步系统调用，不改变原子性语义。
+
+### 3. 并发查询可能展开过多 Segment
+
+早期查询虽然有单查询的来源内存限制，但多个并发 Cursor 仍可能同时构造读取视图和 Segment 来源。现在增加了共享查询许可池，默认允许 16 个活动查询。Scan 和 Aggregate 在构造读取视图前获取许可，许可一直持有到 Cursor 自然结束、显式 `Close()` 或析构；超过上限的查询等待，而不是继续打开更多 Segment。所有失败路径也会释放许可。
+
+这个池子控制的是并发查询数量，不代替已有的单查询和全局查询引用字节预算。benchmark 还会记录许可等待时间、视图构造时间、Cursor 消费时间、当前活动查询数和峰值活动查询数，因此可以判断瓶颈是在排队、定位文件，还是实际读取数据。
+
+## 四、验证结果
+
+新增测试覆盖：
+
+- 多个独立请求跨 Shard 并行 PREPARE；
+- 16 个并发写请求合并 Commit Log fsync；
+- 同一序列的 reservation 和倒序拒绝；
+- PREPARE 失败、COMMIT 同步失败后的整组恢复；
+- `ExpireBefore` 作为 mutation 队列顺序屏障；
+- 查询许可耗尽时等待，Cursor 关闭、自然结束、析构和失败路径释放许可；
+- benchmark 输出必须同时包含正确性标志和阶段耗时字段。
+
+截至目前，Debug 全量 CTest 为 24/24 通过，Release 全量 CTest 为 24/24 通过。新增的查询池测试、Group Commit 测试和 benchmark 测试均通过。小规模 benchmark 的 write、query、mixed、invalid 四类模式都完成了在线和重开后的正确性核对。
+
+## 五、当前结论和剩余工作
+
+目前系统已经具备严格时间戳校验、跨 Shard 原子写入、磁盘恢复、范围查询、五种聚合、快照、过期、Flush、Compaction、查询并发控制和可分阶段定位的 benchmark。
+
+仍有三个工程性问题没有完全展开：日志代际轮转在最终短锁区复制尾部，持续高写入下的停顿还需要小规模 benchmark；Compaction 仍会完整物化输入和输出，尚未改成有界流式合并；MemTable、查询缓冲、Flush、Compaction 和 CPU token 还没有统一成一个整进程资源预算。它们不影响当前已覆盖的时间戳、批次原子性和快照正确性，但会影响大窗口和长期高并发下的资源可预测性。
+
+按照项目当前决定，不执行一亿点容量以及 4 核、512 MiB 的规模验收，也不把这些内容列为后续待办。后续工作只使用受控的小规模 benchmark，继续围绕剩余的流式 Compaction、immutable MemTable 队列和资源指标完善。
+

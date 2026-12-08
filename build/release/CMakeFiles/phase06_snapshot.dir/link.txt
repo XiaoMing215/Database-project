@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase06_snapshot.dir/tests/phase06_snapshot.cpp.o -o phase06_snapshot  libtsdb.a 

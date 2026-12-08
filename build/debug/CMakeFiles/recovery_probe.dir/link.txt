@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/recovery_probe.dir/bench/recovery_probe.cpp.o -o recovery_probe  libtsdb.a 

@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase08_workloads.dir/tests/phase08_workloads.cpp.o CMakeFiles/phase08_workloads.dir/bench/workloads.cpp.o -o phase08_workloads  libtsdb.a 

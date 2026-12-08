@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/phase04_publish.dir/tests/phase04_publish.cpp.o -o phase04_publish  libtsdb.a 

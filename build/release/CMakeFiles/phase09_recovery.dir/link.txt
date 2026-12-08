@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase09_recovery.dir/tests/phase09_recovery.cpp.o -o phase09_recovery  libtsdb.a 

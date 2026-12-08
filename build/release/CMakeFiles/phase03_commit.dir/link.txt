@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase03_commit.dir/tests/phase03_commit.cpp.o -o phase03_commit  libtsdb.a 

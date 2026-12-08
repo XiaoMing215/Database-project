@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase09_auto_flush.dir/tests/phase09_auto_flush.cpp.o -o phase09_auto_flush  libtsdb.a 

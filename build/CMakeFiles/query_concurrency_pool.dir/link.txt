@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/query_concurrency_pool.dir/tests/query_concurrency_pool.cpp.o -o query_concurrency_pool  libtsdb.a 

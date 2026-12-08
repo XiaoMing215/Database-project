@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/tsdb_bench.dir/bench/tsdb_bench.cpp.o CMakeFiles/tsdb_bench.dir/bench/workloads.cpp.o -o tsdb_bench  libtsdb.a 

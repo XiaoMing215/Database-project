@@ -1,0 +1,23 @@
+phase01_contract 51 0.00106889
+phase02_validation 48 0.000106779
+phase03_commit 44 0.0331798
+phase04_segment 42 0.0003168
+phase04_publish 39 0.0294923
+phase05_query 37 0.00246293
+phase05_fault 34 0.00125555
+phase06_snapshot 31 0.00181924
+phase06_expire 30 0.00710032
+phase07_compaction 23 0.00855811
+phase07_reclaim 24 0.0317862
+phase08_workloads 17 0.00959107
+phase08_bench 18 0.605563
+phase08_fault 16 0.00618278
+phase08_metrics 19 0.162169
+phase09_fault_matrix 18 0.277354
+phase09_recovery 19 0.0123903
+phase09_auto_flush 13 0.16725
+remaining_four_fixes 10 0.339571
+phase09_streaming_recovery 3 0.66655
+fix_batch_regression 3 1.15692
+small_remaining_fixes 2 2.49213
+---

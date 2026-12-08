@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/phase09_fault_matrix.dir/tests/phase09_fault_matrix.cpp.o CMakeFiles/phase09_fault_matrix.dir/tests/fault_runner.cpp.o -o phase09_fault_matrix  libtsdb.a 

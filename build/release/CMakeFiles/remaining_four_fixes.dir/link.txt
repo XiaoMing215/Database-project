@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/remaining_four_fixes.dir/tests/remaining_four_fixes.cpp.o -o remaining_four_fixes  libtsdb.a 

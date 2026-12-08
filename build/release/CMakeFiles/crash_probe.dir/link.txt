@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/crash_probe.dir/bench/crash_probe.cpp.o -o crash_probe  libtsdb.a 

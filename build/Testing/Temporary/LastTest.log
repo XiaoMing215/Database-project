@@ -1,0 +1,471 @@
+Start testing: Nov 27 10:21 CST
+----------------------------------------------------------
+16/24 Testing: phase09_fault_matrix
+16/24 Test: phase09_fault_matrix
+Command: "/home/zym/database/db-project2/build/phase09_fault_matrix"
+Directory: /home/zym/database/db-project2/build
+"phase09_fault_matrix" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+{"event":"before_prepare_0","seed":42,"wal_bytes":0,"recovery_ms":11.9952,"visible_points":4,"passed":true}
+{"event":"after_prepare_0","seed":42,"wal_bytes":130,"recovery_ms":9.66833,"visible_points":4,"passed":true}
+{"event":"before_prepare_1","seed":42,"wal_bytes":65,"recovery_ms":2.10326,"visible_points":4,"passed":true}
+{"event":"after_prepare_1","seed":42,"wal_bytes":130,"recovery_ms":7.99354,"visible_points":4,"passed":true}
+{"event":"before_commit","seed":42,"wal_bytes":130,"recovery_ms":3.56871,"visible_points":4,"passed":true}
+{"event":"after_commit","seed":42,"wal_bytes":175,"recovery_ms":3.29488,"visible_points":6,"passed":true}
+{"event":"after_apply","seed":42,"wal_bytes":175,"recovery_ms":4.8746,"visible_points":6,"passed":true}
+{"event":"after_publish","seed":42,"wal_bytes":175,"recovery_ms":7.31979,"visible_points":6,"passed":true}
+{"event":"before_expire","seed":42,"wal_bytes":0,"recovery_ms":4.66755,"visible_points":4,"passed":true}
+{"event":"after_expire","seed":42,"wal_bytes":33,"recovery_ms":3.33874,"visible_points":2,"passed":true}
+{"event":"after_expire_publish","seed":42,"wal_bytes":33,"recovery_ms":3.71456,"visible_points":2,"passed":true}
+{"event":"after_segment","seed":42,"wal_bytes":175,"recovery_ms":12.2797,"visible_points":6,"passed":true}
+{"event":"before_manifest","seed":42,"wal_bytes":175,"recovery_ms":4.66375,"visible_points":6,"passed":true}
+{"event":"after_manifest","seed":42,"wal_bytes":175,"recovery_ms":4.59018,"visible_points":6,"passed":true}
+{"event":"before_checkpoint","seed":42,"wal_bytes":175,"recovery_ms":4.29571,"visible_points":6,"passed":true}
+{"event":"after_checkpoint","seed":42,"wal_bytes":175,"recovery_ms":29.4988,"visible_points":6,"passed":true}
+{"event":"before_compaction_output","seed":42,"wal_bytes":0,"recovery_ms":8.34924,"visible_points":4,"passed":true}
+{"event":"after_compaction_output","seed":42,"wal_bytes":0,"recovery_ms":5.39945,"visible_points":4,"passed":true}
+{"event":"before_compaction_manifest","seed":42,"wal_bytes":0,"recovery_ms":3.44676,"visible_points":4,"passed":true}
+{"event":"after_compaction_manifest","seed":42,"wal_bytes":0,"recovery_ms":11.8198,"visible_points":4,"passed":true}
+{"event":"after_compaction_checkpoint","seed":42,"wal_bytes":0,"recovery_ms":6.03837,"visible_points":4,"passed":true}
+{"event":"before_reclaim_delete","seed":42,"wal_bytes":0,"recovery_ms":11.2308,"visible_points":4,"passed":true}
+{"event":"after_reclaim_delete","seed":42,"wal_bytes":0,"recovery_ms":3.16891,"visible_points":4,"passed":true}
+{"event":"before_prepare_0","seed":43,"wal_bytes":0,"recovery_ms":4.25904,"visible_points":4,"passed":true}
+{"event":"after_prepare_0","seed":43,"wal_bytes":130,"recovery_ms":2.37982,"visible_points":4,"passed":true}
+{"event":"before_prepare_1","seed":43,"wal_bytes":0,"recovery_ms":4.81804,"visible_points":4,"passed":true}
+{"event":"after_prepare_1","seed":43,"wal_bytes":130,"recovery_ms":2.28742,"visible_points":4,"passed":true}
+{"event":"before_commit","seed":43,"wal_bytes":130,"recovery_ms":2.77637,"visible_points":4,"passed":true}
+{"event":"after_commit","seed":43,"wal_bytes":175,"recovery_ms":9.07553,"visible_points":6,"passed":true}
+{"event":"after_apply","seed":43,"wal_bytes":175,"recovery_ms":11.8478,"visible_points":6,"passed":true}
+{"event":"after_publish","seed":43,"wal_bytes":175,"recovery_ms":12.4921,"visible_points":6,"passed":true}
+{"event":"before_expire","seed":43,"wal_bytes":0,"recovery_ms":7.50254,"visible_points":4,"passed":true}
+{"event":"after_expire","seed":43,"wal_bytes":33,"recovery_ms":8.49508,"visible_points":2,"passed":true}
+{"event":"after_expire_publish","seed":43,"wal_bytes":33,"recovery_ms":4.55755,"visible_points":2,"passed":true}
+{"event":"after_segment","seed":43,"wal_bytes":175,"recovery_ms":3.86937,"visible_points":6,"passed":true}
+{"event":"before_manifest","seed":43,"wal_bytes":175,"recovery_ms":11.0148,"visible_points":6,"passed":true}
+{"event":"after_manifest","seed":43,"wal_bytes":175,"recovery_ms":9.88155,"visible_points":6,"passed":true}
+{"event":"before_checkpoint","seed":43,"wal_bytes":175,"recovery_ms":7.0865,"visible_points":6,"passed":true}
+{"event":"after_checkpoint","seed":43,"wal_bytes":175,"recovery_ms":31.1991,"visible_points":6,"passed":true}
+{"event":"before_compaction_output","seed":43,"wal_bytes":0,"recovery_ms":1.80219,"visible_points":4,"passed":true}
+{"event":"after_compaction_output","seed":43,"wal_bytes":0,"recovery_ms":4.45078,"visible_points":4,"passed":true}
+{"event":"before_compaction_manifest","seed":43,"wal_bytes":0,"recovery_ms":3.4396,"visible_points":4,"passed":true}
+{"event":"after_compaction_manifest","seed":43,"wal_bytes":0,"recovery_ms":9.52351,"visible_points":4,"passed":true}
+{"event":"after_compaction_checkpoint","seed":43,"wal_bytes":0,"recovery_ms":7.94158,"visible_points":4,"passed":true}
+{"event":"before_reclaim_delete","seed":43,"wal_bytes":0,"recovery_ms":10.4304,"visible_points":4,"passed":true}
+{"event":"after_reclaim_delete","seed":43,"wal_bytes":0,"recovery_ms":6.97373,"visible_points":4,"passed":true}
+{"event":"before_prepare_0","seed":44,"wal_bytes":0,"recovery_ms":12.2726,"visible_points":4,"passed":true}
+{"event":"after_prepare_0","seed":44,"wal_bytes":130,"recovery_ms":8.43587,"visible_points":4,"passed":true}
+{"event":"before_prepare_1","seed":44,"wal_bytes":65,"recovery_ms":13.1119,"visible_points":4,"passed":true}
+{"event":"after_prepare_1","seed":44,"wal_bytes":130,"recovery_ms":13.1924,"visible_points":4,"passed":true}
+{"event":"before_commit","seed":44,"wal_bytes":130,"recovery_ms":7.4706,"visible_points":4,"passed":true}
+{"event":"after_commit","seed":44,"wal_bytes":175,"recovery_ms":7.39801,"visible_points":6,"passed":true}
+{"event":"after_apply","seed":44,"wal_bytes":175,"recovery_ms":5.73561,"visible_points":6,"passed":true}
+{"event":"after_publish","seed":44,"wal_bytes":175,"recovery_ms":5.46472,"visible_points":6,"passed":true}
+{"event":"before_expire","seed":44,"wal_bytes":0,"recovery_ms":6.6084,"visible_points":4,"passed":true}
+{"event":"after_expire","seed":44,"wal_bytes":33,"recovery_ms":3.87298,"visible_points":2,"passed":true}
+{"event":"after_expire_publish","seed":44,"wal_bytes":33,"recovery_ms":6.59982,"visible_points":2,"passed":true}
+{"event":"after_segment","seed":44,"wal_bytes":175,"recovery_ms":2.85828,"visible_points":6,"passed":true}
+{"event":"before_manifest","seed":44,"wal_bytes":175,"recovery_ms":7.79011,"visible_points":6,"passed":true}
+{"event":"after_manifest","seed":44,"wal_bytes":175,"recovery_ms":4.89172,"visible_points":6,"passed":true}
+{"event":"before_checkpoint","seed":44,"wal_bytes":175,"recovery_ms":8.9324,"visible_points":6,"passed":true}
+{"event":"after_checkpoint","seed":44,"wal_bytes":175,"recovery_ms":28.1761,"visible_points":6,"passed":true}
+{"event":"before_compaction_output","seed":44,"wal_bytes":0,"recovery_ms":1.81681,"visible_points":4,"passed":true}
+{"event":"after_compaction_output","seed":44,"wal_bytes":0,"recovery_ms":2.48991,"visible_points":4,"passed":true}
+{"event":"before_compaction_manifest","seed":44,"wal_bytes":0,"recovery_ms":3.0999,"visible_points":4,"passed":true}
+{"event":"after_compaction_manifest","seed":44,"wal_bytes":0,"recovery_ms":8.25318,"visible_points":4,"passed":true}
+{"event":"after_compaction_checkpoint","seed":44,"wal_bytes":0,"recovery_ms":10.2294,"visible_points":4,"passed":true}
+{"event":"before_reclaim_delete","seed":44,"wal_bytes":0,"recovery_ms":4.26794,"visible_points":4,"passed":true}
+{"event":"after_reclaim_delete","seed":44,"wal_bytes":0,"recovery_ms":8.48176,"visible_points":4,"passed":true}
+phase09_fault_matrix passed 69 independent crash cases
+<end of output>
+Test time =  16.83 sec
+----------------------------------------------------------
+Test Passed.
+"phase09_fault_matrix" end time: Nov 27 10:21 CST
+"phase09_fault_matrix" time elapsed: 00:00:16
+----------------------------------------------------------
+
+22/24 Testing: small_remaining_fixes
+22/24 Test: small_remaining_fixes
+Command: "/home/zym/database/db-project2/build/small_remaining_fixes"
+Directory: /home/zym/database/db-project2/build
+"small_remaining_fixes" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+small_remaining_fixes passed
+<end of output>
+Test time =  25.66 sec
+----------------------------------------------------------
+Test Passed.
+"small_remaining_fixes" end time: Nov 27 10:21 CST
+"small_remaining_fixes" time elapsed: 00:00:25
+----------------------------------------------------------
+
+20/24 Testing: phase09_streaming_recovery
+20/24 Test: phase09_streaming_recovery
+Command: "/home/zym/database/db-project2/build/phase09_streaming_recovery"
+Directory: /home/zym/database/db-project2/build
+"phase09_streaming_recovery" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase09_streaming_recovery passed
+<end of output>
+Test time =   3.68 sec
+----------------------------------------------------------
+Test Passed.
+"phase09_streaming_recovery" end time: Nov 27 10:21 CST
+"phase09_streaming_recovery" time elapsed: 00:00:03
+----------------------------------------------------------
+
+13/24 Testing: phase08_bench
+13/24 Test: phase08_bench
+Command: "/home/zym/database/db-project2/build/phase08_bench" "/home/zym/database/db-project2/build/tsdb_bench"
+Directory: /home/zym/database/db-project2/build
+"phase08_bench" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+mixed rep=0 points/s=4238.51 q/s=169.541 recovery_ms=10.6793
+mixed rep=1 points/s=5706.63 q/s=228.265 recovery_ms=8.17624
+mixed rep=2 points/s=5374.22 q/s=214.969 recovery_ms=9.04557
+query rep=0 points/s=0 q/s=16883.5 recovery_ms=12.922
+query rep=1 points/s=0 q/s=13492.7 recovery_ms=4.67664
+query rep=2 points/s=0 q/s=5355.1 recovery_ms=8.55145
+invalid rep=0 points/s=0 q/s=0 recovery_ms=7.1989
+invalid rep=1 points/s=0 q/s=0 recovery_ms=11.2971
+invalid rep=2 points/s=0 q/s=0 recovery_ms=10.0506
+mixed rep=0 points/s=8724.53 q/s=53924 recovery_ms=30.3832
+mixed rep=1 points/s=10649.5 q/s=51809.1 recovery_ms=36.0464
+mixed rep=2 points/s=11004.1 q/s=48974.8 recovery_ms=34.0106
+phase08_bench passed
+<end of output>
+Test time =  12.62 sec
+----------------------------------------------------------
+Test Passed.
+"phase08_bench" end time: Nov 27 10:21 CST
+"phase08_bench" time elapsed: 00:00:12
+----------------------------------------------------------
+
+15/24 Testing: phase08_metrics
+15/24 Test: phase08_metrics
+Command: "/home/zym/database/db-project2/build/phase08_metrics"
+Directory: /home/zym/database/db-project2/build
+"phase08_metrics" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase08_metrics passed
+<end of output>
+Test time =   3.26 sec
+----------------------------------------------------------
+Test Passed.
+"phase08_metrics" end time: Nov 27 10:21 CST
+"phase08_metrics" time elapsed: 00:00:03
+----------------------------------------------------------
+
+19/24 Testing: remaining_four_fixes
+19/24 Test: remaining_four_fixes
+Command: "/home/zym/database/db-project2/build/remaining_four_fixes"
+Directory: /home/zym/database/db-project2/build
+"remaining_four_fixes" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+remaining_four_fixes passed
+<end of output>
+Test time =   3.97 sec
+----------------------------------------------------------
+Test Passed.
+"remaining_four_fixes" end time: Nov 27 10:21 CST
+"remaining_four_fixes" time elapsed: 00:00:03
+----------------------------------------------------------
+
+11/24 Testing: phase07_reclaim
+11/24 Test: phase07_reclaim
+Command: "/home/zym/database/db-project2/build/phase07_reclaim"
+Directory: /home/zym/database/db-project2/build
+"phase07_reclaim" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase07_reclaim passed
+<end of output>
+Test time =   2.36 sec
+----------------------------------------------------------
+Test Passed.
+"phase07_reclaim" end time: Nov 27 10:21 CST
+"phase07_reclaim" time elapsed: 00:00:02
+----------------------------------------------------------
+
+5/24 Testing: phase04_publish
+5/24 Test: phase04_publish
+Command: "/home/zym/database/db-project2/build/phase04_publish"
+Directory: /home/zym/database/db-project2/build
+"phase04_publish" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase04_publish passed
+<end of output>
+Test time =   2.14 sec
+----------------------------------------------------------
+Test Passed.
+"phase04_publish" end time: Nov 27 10:21 CST
+"phase04_publish" time elapsed: 00:00:02
+----------------------------------------------------------
+
+18/24 Testing: phase09_auto_flush
+18/24 Test: phase09_auto_flush
+Command: "/home/zym/database/db-project2/build/phase09_auto_flush"
+Directory: /home/zym/database/db-project2/build
+"phase09_auto_flush" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase09_auto_flush passed
+<end of output>
+Test time =   2.87 sec
+----------------------------------------------------------
+Test Passed.
+"phase09_auto_flush" end time: Nov 27 10:21 CST
+"phase09_auto_flush" time elapsed: 00:00:02
+----------------------------------------------------------
+
+21/24 Testing: fix_batch_regression
+21/24 Test: fix_batch_regression
+Command: "/home/zym/database/db-project2/build/fix_batch_regression"
+Directory: /home/zym/database/db-project2/build
+"fix_batch_regression" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+fix_batch_regression passed
+<end of output>
+Test time =   3.73 sec
+----------------------------------------------------------
+Test Passed.
+"fix_batch_regression" end time: Nov 27 10:21 CST
+"fix_batch_regression" time elapsed: 00:00:03
+----------------------------------------------------------
+
+23/24 Testing: write_group_commit
+23/24 Test: write_group_commit
+Command: "/home/zym/database/db-project2/build/write_group_commit"
+Directory: /home/zym/database/db-project2/build
+"write_group_commit" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+write_group_commit passed
+<end of output>
+Test time =   0.90 sec
+----------------------------------------------------------
+Test Passed.
+"write_group_commit" end time: Nov 27 10:21 CST
+"write_group_commit" time elapsed: 00:00:00
+----------------------------------------------------------
+
+10/24 Testing: phase07_compaction
+10/24 Test: phase07_compaction
+Command: "/home/zym/database/db-project2/build/phase07_compaction"
+Directory: /home/zym/database/db-project2/build
+"phase07_compaction" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase07_compaction passed
+<end of output>
+Test time =   0.42 sec
+----------------------------------------------------------
+Test Passed.
+"phase07_compaction" end time: Nov 27 10:21 CST
+"phase07_compaction" time elapsed: 00:00:00
+----------------------------------------------------------
+
+14/24 Testing: phase08_fault
+14/24 Test: phase08_fault
+Command: "/home/zym/database/db-project2/build/phase08_fault"
+Directory: /home/zym/database/db-project2/build
+"phase08_fault" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase08_fault points=101 wal_bytes=2506 recovery_ms=5.35986
+phase08_fault points=1001 wal_bytes=24106 recovery_ms=5.39124
+phase08_fault points=5001 wal_bytes=120106 recovery_ms=9.96734
+phase08_fault passed
+<end of output>
+Test time =   0.20 sec
+----------------------------------------------------------
+Test Passed.
+"phase08_fault" end time: Nov 27 10:21 CST
+"phase08_fault" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/24 Testing: phase05_query
+6/24 Test: phase05_query
+Command: "/home/zym/database/db-project2/build/phase05_query"
+Directory: /home/zym/database/db-project2/build
+"phase05_query" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase05_query passed
+<end of output>
+Test time =   0.25 sec
+----------------------------------------------------------
+Test Passed.
+"phase05_query" end time: Nov 27 10:21 CST
+"phase05_query" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/24 Testing: phase03_commit
+3/24 Test: phase03_commit
+Command: "/home/zym/database/db-project2/build/phase03_commit"
+Directory: /home/zym/database/db-project2/build
+"phase03_commit" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase03_commit passed
+<end of output>
+Test time =   1.47 sec
+----------------------------------------------------------
+Test Passed.
+"phase03_commit" end time: Nov 27 10:21 CST
+"phase03_commit" time elapsed: 00:00:01
+----------------------------------------------------------
+
+12/24 Testing: phase08_workloads
+12/24 Test: phase08_workloads
+Command: "/home/zym/database/db-project2/build/phase08_workloads"
+Directory: /home/zym/database/db-project2/build
+"phase08_workloads" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase08_workloads passed
+<end of output>
+Test time =   0.18 sec
+----------------------------------------------------------
+Test Passed.
+"phase08_workloads" end time: Nov 27 10:21 CST
+"phase08_workloads" time elapsed: 00:00:00
+----------------------------------------------------------
+
+9/24 Testing: phase06_expire
+9/24 Test: phase06_expire
+Command: "/home/zym/database/db-project2/build/phase06_expire"
+Directory: /home/zym/database/db-project2/build
+"phase06_expire" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase06_expire passed
+<end of output>
+Test time =   0.59 sec
+----------------------------------------------------------
+Test Passed.
+"phase06_expire" end time: Nov 27 10:21 CST
+"phase06_expire" time elapsed: 00:00:00
+----------------------------------------------------------
+
+17/24 Testing: phase09_recovery
+17/24 Test: phase09_recovery
+Command: "/home/zym/database/db-project2/build/phase09_recovery"
+Directory: /home/zym/database/db-project2/build
+"phase09_recovery" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase09_recovery passed
+<end of output>
+Test time =   0.74 sec
+----------------------------------------------------------
+Test Passed.
+"phase09_recovery" end time: Nov 27 10:21 CST
+"phase09_recovery" time elapsed: 00:00:00
+----------------------------------------------------------
+
+8/24 Testing: phase06_snapshot
+8/24 Test: phase06_snapshot
+Command: "/home/zym/database/db-project2/build/phase06_snapshot"
+Directory: /home/zym/database/db-project2/build
+"phase06_snapshot" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase06_snapshot passed
+<end of output>
+Test time =   0.36 sec
+----------------------------------------------------------
+Test Passed.
+"phase06_snapshot" end time: Nov 27 10:21 CST
+"phase06_snapshot" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/24 Testing: phase05_fault
+7/24 Test: phase05_fault
+Command: "/home/zym/database/db-project2/build/phase05_fault"
+Directory: /home/zym/database/db-project2/build
+"phase05_fault" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase05_fault passed
+<end of output>
+Test time =   0.25 sec
+----------------------------------------------------------
+Test Passed.
+"phase05_fault" end time: Nov 27 10:21 CST
+"phase05_fault" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/24 Testing: phase04_segment
+4/24 Test: phase04_segment
+Command: "/home/zym/database/db-project2/build/phase04_segment"
+Directory: /home/zym/database/db-project2/build
+"phase04_segment" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase04_segment passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"phase04_segment" end time: Nov 27 10:21 CST
+"phase04_segment" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/24 Testing: phase02_validation
+2/24 Test: phase02_validation
+Command: "/home/zym/database/db-project2/build/phase02_validation"
+Directory: /home/zym/database/db-project2/build
+"phase02_validation" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase02_validation passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"phase02_validation" end time: Nov 27 10:21 CST
+"phase02_validation" time elapsed: 00:00:00
+----------------------------------------------------------
+
+1/24 Testing: phase01_contract
+1/24 Test: phase01_contract
+Command: "/home/zym/database/db-project2/build/phase01_contract"
+Directory: /home/zym/database/db-project2/build
+"phase01_contract" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+phase01_contract: all checks passed
+<end of output>
+Test time =   0.09 sec
+----------------------------------------------------------
+Test Passed.
+"phase01_contract" end time: Nov 27 10:21 CST
+"phase01_contract" time elapsed: 00:00:00
+----------------------------------------------------------
+
+24/24 Testing: query_concurrency_pool
+24/24 Test: query_concurrency_pool
+Command: "/home/zym/database/db-project2/build/query_concurrency_pool"
+Directory: /home/zym/database/db-project2/build
+"query_concurrency_pool" start time: Nov 27 10:21 CST
+Output:
+----------------------------------------------------------
+query_concurrency_pool passed
+<end of output>
+Test time =   0.15 sec
+----------------------------------------------------------
+Test Passed.
+"query_concurrency_pool" end time: Nov 27 10:21 CST
+"query_concurrency_pool" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Nov 27 10:21 CST

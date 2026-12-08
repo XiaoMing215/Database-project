@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/phase08_fault.dir/tests/phase08_fault.cpp.o -o phase08_fault  libtsdb.a 

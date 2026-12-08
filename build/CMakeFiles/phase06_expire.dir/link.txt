@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/phase06_expire.dir/tests/phase06_expire.cpp.o -o phase06_expire  libtsdb.a 

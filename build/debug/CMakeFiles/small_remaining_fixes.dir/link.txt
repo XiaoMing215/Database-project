@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/small_remaining_fixes.dir/tests/small_remaining_fixes.cpp.o -o small_remaining_fixes  libtsdb.a 

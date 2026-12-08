@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/phase05_query.dir/tests/phase05_query.cpp.o CMakeFiles/phase05_query.dir/tests/reference_model.cpp.o -o phase05_query  libtsdb.a 

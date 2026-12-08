@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase05_fault.dir/tests/phase05_fault.cpp.o -o phase05_fault  libtsdb.a 

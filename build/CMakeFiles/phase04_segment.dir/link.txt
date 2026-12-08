@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/phase04_segment.dir/tests/phase04_segment.cpp.o -o phase04_segment  libtsdb.a 

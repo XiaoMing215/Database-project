@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/fix_batch_regression.dir/tests/fix_batch_regression.cpp.o -o fix_batch_regression  libtsdb.a 

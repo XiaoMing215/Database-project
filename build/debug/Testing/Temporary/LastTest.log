@@ -1,0 +1,31 @@
+Start testing: Dec 08 09:52 CST
+----------------------------------------------------------
+13/24 Testing: phase08_bench
+13/24 Test: phase08_bench
+Command: "/home/zym/database/db-project2/build/debug/phase08_bench" "/home/zym/database/db-project2/build/debug/tsdb_bench"
+Directory: /home/zym/database/db-project2/build/debug
+"phase08_bench" start time: Dec 08 09:52 CST
+Output:
+----------------------------------------------------------
+mixed rep=0 points/s=7998.58 q/s=319.943 recovery_ms=4.8322
+mixed rep=1 points/s=7032.61 q/s=281.304 recovery_ms=6.07379
+mixed rep=2 points/s=8502.07 q/s=340.083 recovery_ms=5.51237
+query rep=0 points/s=0 q/s=20104.4 recovery_ms=4.5841
+query rep=1 points/s=0 q/s=2325.45 recovery_ms=5.08306
+query rep=2 points/s=0 q/s=2019.5 recovery_ms=4.89106
+invalid rep=0 points/s=0 q/s=0 recovery_ms=5.8858
+invalid rep=1 points/s=0 q/s=0 recovery_ms=3.63805
+invalid rep=2 points/s=0 q/s=0 recovery_ms=4.22107
+mixed rep=0 points/s=14449.3 q/s=58687.5 recovery_ms=34.5257
+mixed rep=1 points/s=15008.1 q/s=59192.6 recovery_ms=36.614
+mixed rep=2 points/s=15258.1 q/s=58223.9 recovery_ms=37.2867
+phase08_bench passed
+<end of output>
+Test time =  10.90 sec
+----------------------------------------------------------
+Test Passed.
+"phase08_bench" end time: Dec 08 09:52 CST
+"phase08_bench" time elapsed: 00:00:10
+----------------------------------------------------------
+
+End testing: Dec 08 09:52 CST

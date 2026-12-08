@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase08_bench.dir/tests/phase08_bench.cpp.o -o phase08_bench  libtsdb.a 

@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/phase07_compaction.dir/tests/phase07_compaction.cpp.o -o phase07_compaction  libtsdb.a 

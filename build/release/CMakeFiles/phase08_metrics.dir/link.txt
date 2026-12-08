@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/phase08_metrics.dir/tests/phase08_metrics.cpp.o -o phase08_metrics  libtsdb.a 
