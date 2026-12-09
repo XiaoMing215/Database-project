@@ -67,9 +67,14 @@ Result<std::optional<SegmentInfo>> RunCompaction(const std::filesystem::path& ro
   std::vector<DataPoint> points;
   for(const auto& info:task.inputs){
     if(task.full_expire)continue;
-    auto read=ReadSegment(root,info);
-    if(!read)return Result<std::optional<SegmentInfo>>::Failure(read.error().code,read.error().message);
-    for(const auto& point:read.value())if(point.timestamp>=task.cutoff)points.push_back(point);
+    // Append directly via ScanSegment to avoid materializing each input segment
+    // twice (ReadSegment returns a full vector, then a copy into `points`).
+    auto scanned=ScanSegment(root,info,[&](const DataPoint& point){
+      if(point.timestamp>=task.cutoff)points.push_back(point);
+      return true;
+    });
+    if(!scanned)return Result<std::optional<SegmentInfo>>::Failure(
+        scanned.error().code,scanned.error().message);
   }
   CrashAt("before_compaction_output");
   if(points.empty())return Result<std::optional<SegmentInfo>>::Success(std::nullopt);

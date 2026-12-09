@@ -34,7 +34,7 @@ struct Config {
   std::uint32_t compaction_trigger_segments = 4;
   // Upper bound on the total on-disk bytes merged by a single compaction task.
   // Bounds the in-memory materialization of a hot window during compaction.
-  std::uint64_t compaction_max_input_bytes = 64 * 1024 * 1024;
+  std::uint64_t compaction_max_input_bytes = 32 * 1024 * 1024;
   // Physical prefix reclamation retains log offsets for checkpoint recovery.
   // Deprecated compatibility option; log generations now rotate at every effective Flush.
   std::uint64_t log_reclaim_min_bytes = 4 * 1024 * 1024;
