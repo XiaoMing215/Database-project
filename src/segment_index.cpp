@@ -4,7 +4,9 @@
 #include <bit>
 #include <fcntl.h>
 #include <fstream>
+#include <list>
 #include <map>
+#include <unordered_map>
 #include <unistd.h>
 
 namespace tsdb::internal {
@@ -18,6 +20,46 @@ bool Take(const Bytes& b,std::size_t& p,std::uint64_t& x,unsigned n){
   if(p>b.size()||n>b.size()-p)return false;x=0;
   for(unsigned i=0;i<n;++i)x|=std::uint64_t(b[p++])<<(8*i);return true;}
 template<class T>Result<T> Corrupt(){return Result<T>::Failure(ErrorCode::CorruptLog,"invalid Segment index/block");}
+// Block cache: decoded, validated data blocks keyed by (segment path, block offset).
+// Bounded LRU so repeated queries do not re-read + re-decode the same blocks.
+constexpr std::size_t kBlockCacheBytes = 64 * 1024 * 1024;
+struct BlockKey { std::string path; std::uint64_t offset; };
+struct BlockKeyEqual { bool operator()(const BlockKey& a,const BlockKey& b) const {
+  return a.path==b.path&&a.offset==b.offset; } };
+struct BlockKeyHash { std::size_t operator()(const BlockKey& k) const {
+  return std::hash<std::string>{}(k.path) ^ (std::hash<std::uint64_t>{}(k.offset)<<1); } };
+class BlockCache {
+ public:
+  std::shared_ptr<const std::vector<DataPoint>> Get(const BlockKey& key) {
+    std::lock_guard lock(mutex_);
+    auto it=map_.find(key);
+    if(it==map_.end())return nullptr;
+    lru_.splice(lru_.begin(),lru_,it->second.first);
+    return it->second.second;
+  }
+  void Put(const BlockKey& key,std::shared_ptr<const std::vector<DataPoint>> points) {
+    std::lock_guard lock(mutex_);
+    if(map_.contains(key))return;
+    std::size_t bytes=points->size()*sizeof(DataPoint);
+    while(!lru_.empty()&&total_bytes_+bytes>kBlockCacheBytes){
+      auto& back=lru_.back();auto it=map_.find(back);
+      total_bytes_-=it->second.second->size()*sizeof(DataPoint);
+      map_.erase(it);lru_.pop_back();
+    }
+    lru_.push_front(key);
+    map_.emplace(key,std::make_pair(lru_.begin(),points));
+    total_bytes_+=bytes;
+  }
+ private:
+  using Map=std::unordered_map<BlockKey,
+      std::pair<std::list<BlockKey>::iterator,std::shared_ptr<const std::vector<DataPoint>>>,
+      BlockKeyHash,BlockKeyEqual>;
+  std::mutex mutex_;
+  std::list<BlockKey> lru_;
+  Map map_;
+  std::size_t total_bytes_=0;
+};
+BlockCache& GlobalBlockCache(){static BlockCache cache;return cache;}
 } // namespace
 Result<std::vector<SegmentSeries>> LocateSegmentSeries(const std::filesystem::path& root,
     const SegmentInfo& info,const std::set<SeriesId>& ids,std::int64_t start,std::int64_t end,
@@ -78,6 +120,9 @@ SegmentFile::SegmentFile(std::filesystem::path path):path_(std::move(path)){
 }
 SegmentFile::~SegmentFile()=default;
 Result<std::vector<DataPoint>> SegmentFile::ReadBlock(SeriesId id,const BlockRef& block) const {
+  BlockKey key{path_.generic_string(),block.offset};
+  if(auto cached=GlobalBlockCache().Get(key))
+    return Result<std::vector<DataPoint>>::Success(*cached);
   blocks_read.fetch_add(1,std::memory_order_relaxed);
   int fd=::open(path_.c_str(),O_RDONLY|O_CLOEXEC);
   if(fd<0)return Result<std::vector<DataPoint>>::Failure(ErrorCode::PersistenceError,"Segment open failed");
@@ -98,6 +143,7 @@ Result<std::vector<DataPoint>> SegmentFile::ReadBlock(SeriesId id,const BlockRef
      std::bit_cast<std::uint64_t>(min)!=std::bit_cast<std::uint64_t>(block.min)||
      std::bit_cast<std::uint64_t>(max)!=std::bit_cast<std::uint64_t>(block.max))
     return Corrupt<std::vector<DataPoint>>();
+  GlobalBlockCache().Put(key,std::make_shared<const std::vector<DataPoint>>(points));
   return Result<std::vector<DataPoint>>::Success(std::move(points));
 }
 std::uint64_t ReadBlocks() noexcept {return blocks_read.load(std::memory_order_relaxed);}
