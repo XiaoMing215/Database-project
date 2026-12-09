@@ -1,0 +1,54 @@
+# Build products and generated CMake state
+/build/
+/cmake-build-*/
+/out/
+/output/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+compile_commands.json
+
+# Benchmark and test scratch outputs
+/benchmark-results/
+/test-results/
+*.profraw
+*.profdata
+perf.data*
+core
+core.*
+
+# Archives and packaged handoff artifacts
+/Database-final.zip
+
+# Host-user state. The repository currently lives at /home/gp7, so these
+# entries prevent credentials, editor servers, and agent caches from being
+# staged accidentally.
+/.agents/
+/.aws/
+/.cache/
+/.codex/
+/.config/
+/.copilot/
+/.dotnet/
+/.ssh/
+/.vscode-server/
+/.gitconfig
+/.bash_history
+/.bash_logout
+/.bash_profile
+/.bashrc
+/.kshrc
+/.viminfo
+/.zprofile
+/.zshrc
+
+# Common editor and OS noise
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
