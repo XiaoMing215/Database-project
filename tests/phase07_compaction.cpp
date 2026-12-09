@@ -22,9 +22,9 @@ static std::size_t CountFiles(const fs::path& root){
 int main(){
   Config config{8,10};
   std::vector<internal::SegmentInfo> sample{{"a",0,0,1},{"b",0,0,2},{"c",0,1,1},{"d",1,0,1}};
-  auto planned=internal::PlanCompactions(sample,0,config);
+  auto planned=internal::PlanCompactions(".",sample,0,config);
   CHECK(planned.size()==1&&planned[0].inputs.size()==2&&planned[0].shard==0&&planned[0].window==0);
-  planned=internal::PlanCompactions(sample,5,config);
+  planned=internal::PlanCompactions(".",sample,5,config);
   CHECK(planned.size()==2);
   for(const auto& task:planned)for(const auto& input:task.inputs)
     CHECK(input.shard==task.shard&&input.window==task.window);
@@ -47,7 +47,7 @@ int main(){
   auto cp=internal::ReadCheckpoint(root,8);CHECK(cp);
   auto old_files=internal::ReadManifest(root,cp.value().generation);
   CHECK(old_files&&old_files.value().size()==5);
-  auto planned_tasks=internal::PlanCompactions(old_files.value(),0,config);
+  auto planned_tasks=internal::PlanCompactions(root,old_files.value(),0,config);
   std::uint64_t expected_read_bytes=0;
   for(const auto& task:planned_tasks)if(!task.full_expire)
     for(const auto& input:task.inputs)expected_read_bytes+=fs::file_size(root/input.relative_path);

@@ -169,9 +169,10 @@ std::filesystem::path WalPath(const std::filesystem::path& root, std::uint32_t s
 std::filesystem::path CommitLogPath(const std::filesystem::path& root,std::uint64_t generation) {
   return root/"COMMITLOG"/("commit-"+std::to_string(generation)+".log");
 }
-bool NeedsAutoCompaction(const std::vector<internal::SegmentInfo>& segments,
+bool NeedsAutoCompaction(const std::filesystem::path& root,
+                         const std::vector<internal::SegmentInfo>& segments,
                          std::int64_t cutoff,Config config) {
-  for(const auto& task:internal::PlanCompactions(segments,cutoff,config)){
+  for(const auto& task:internal::PlanCompactions(root,segments,cutoff,config)){
     if(task.full_expire||task.inputs.size()>=config.compaction_trigger_segments)return true;
     if(task.window==internal::WindowId(cutoff,config.window_ms)&&cutoff%config.window_ms!=0)
       for(const auto& input:task.inputs)if(input.min_timestamp<cutoff)return true;
@@ -359,7 +360,7 @@ Result<std::unique_ptr<Engine::DurableState>> Engine::DurableState::Open(
   state->mutation_worker_=std::thread([raw=state.get()]{raw->MutationLoop();});
   if(state->memory_.ActiveBlockBytes()>=config.memtable_soft_bytes)
     state->ScheduleAutoFlush();
-  if(NeedsAutoCompaction(state->segments_,state->memory_.cutoff(),config))
+  if(NeedsAutoCompaction(state->path_,state->segments_,state->memory_.cutoff(),config))
     state->ScheduleAutoCompaction();
   return Result<std::unique_ptr<DurableState>>::Success(std::move(state));
 }
@@ -865,7 +866,7 @@ void Engine::DurableState::ProcessExpire(const std::shared_ptr<MutationRequest>&
       memory_.ApplyExpire(request->cutoff,allocated.value());
       metrics_.write_apply_publish_ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(
           std::chrono::steady_clock::now()-apply_start).count();
-      CrashAt("after_expire_publish");compact=NeedsAutoCompaction(segments_,request->cutoff,config_);}
+      CrashAt("after_expire_publish");compact=NeedsAutoCompaction(path_,segments_,request->cutoff,config_);}
   }
   epoch_lock.unlock();
   if(!expired){request->Complete(Result<CommitVersion>::Failure(
@@ -1079,7 +1080,7 @@ Result<CommitVersion> Engine::DurableState::FlushImpl() {
   metrics_.flush_segment_bytes_written+=segment_bytes;
   CrashAt("after_checkpoint");
   auto published_checkpoint=checkpoint_;
-  bool compact=NeedsAutoCompaction(segments_,memory_.cutoff(),config_);
+  bool compact=NeedsAutoCompaction(path_,segments_,memory_.cutoff(),config_);
   lock.unlock();
   epoch_lock.unlock();
   auto reclaimed=CleanupObsoleteLogs(true);
@@ -1209,7 +1210,7 @@ Result<CommitVersion> Engine::DurableState::CompactImpl() {
     if(fatal_)return Result<CommitVersion>::Failure(ErrorCode::Fatal,"engine requires recovery");
     current=segments_;next=checkpoint_;cutoff=memory_.cutoff();
   }
-  auto tasks=internal::PlanCompactions(current,cutoff,config_);
+  auto tasks=internal::PlanCompactions(path_,current,cutoff,config_);
   if(tasks.empty()){CollectRetired();return Result<CommitVersion>::Success(next.version);}
   auto generation=next.generation+1;
   std::uint64_t read_bytes=0,written_bytes=0;

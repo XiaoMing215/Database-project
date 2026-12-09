@@ -11,7 +11,8 @@ struct CompactionTask {
   std::int64_t cutoff;
   bool full_expire;
 };
-std::vector<CompactionTask> PlanCompactions(const std::vector<SegmentInfo>& segments,
+std::vector<CompactionTask> PlanCompactions(const std::filesystem::path& root,
+                                            const std::vector<SegmentInfo>& segments,
                                             std::int64_t cutoff,Config config);
 Result<std::optional<SegmentInfo>> RunCompaction(const std::filesystem::path& root,
     Config config,const CompactionTask& task,CommitVersion generation);

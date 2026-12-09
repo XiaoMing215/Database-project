@@ -29,6 +29,9 @@ Result<Config> ValidateConfig(Config config) {
   if (config.compaction_trigger_segments < 2) {
     return Result<Config>::Failure(ErrorCode::InvalidArgument, "invalid compaction trigger");
   }
+  if (config.compaction_max_input_bytes == 0) {
+    return Result<Config>::Failure(ErrorCode::InvalidArgument, "invalid compaction input limit");
+  }
   if (config.log_reclaim_min_bytes == 0) {
     return Result<Config>::Failure(ErrorCode::InvalidArgument, "invalid log reclaim threshold");
   }
