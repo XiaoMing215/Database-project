@@ -28,7 +28,7 @@ const CommitCoordinator::SeriesBuffer* CommitCoordinator::Find(SeriesId id) cons
 Result<CommitVersion> CommitCoordinator::Validate(std::span<const DataPoint> points) const {
   std::lock_guard lock(mutex_);
   if (points.empty()) return Result<CommitVersion>::Failure(ErrorCode::InvalidArgument, "empty batch");
-  std::map<SeriesId, std::int64_t> candidate;
+  std::unordered_map<SeriesId, std::int64_t> candidate;
   for (const auto& point : points) {
     if (point.timestamp < cutoff_)
       return Result<CommitVersion>::Failure(ErrorCode::BelowExpireCutoff, "point below cutoff");
@@ -48,7 +48,7 @@ Result<CommitVersion> CommitCoordinator::Validate(std::span<const DataPoint> poi
 }
 Result<CommitVersion> CommitCoordinator::ReserveCapacity(std::span<const DataPoint> points) {
   std::lock_guard lock(mutex_);
-  std::map<SeriesId, std::size_t> counts;
+  std::unordered_map<SeriesId, std::size_t> counts;
   for (const auto& point : points) ++counts[point.series_id];
   try {
     for (auto [id, count] : counts) {
@@ -70,8 +70,8 @@ Result<CommitVersion> CommitCoordinator::ValidateAndReserve(
     std::span<const DataPoint> points,std::uint64_t hard_bytes) {
   std::lock_guard lock(mutex_);
   if(points.empty())return Result<CommitVersion>::Failure(ErrorCode::InvalidArgument,"empty batch");
-  std::map<SeriesId,std::int64_t> candidate;
-  std::map<SeriesId,std::size_t> counts;
+  std::unordered_map<SeriesId,std::int64_t> candidate;
+  std::unordered_map<SeriesId,std::size_t> counts;
   for(const auto& point:points){
     if(point.timestamp<cutoff_)
       return Result<CommitVersion>::Failure(ErrorCode::BelowExpireCutoff,"point below cutoff");
@@ -136,7 +136,7 @@ CommitVersion CommitCoordinator::ApplyPrepared(std::span<const DataPoint> points
 Result<CommitVersion> CommitCoordinator::Submit(std::span<const DataPoint> points, bool fail_after_reserve) {
   std::lock_guard lock(mutex_);
   if (points.empty()) return Result<CommitVersion>::Failure(ErrorCode::InvalidArgument, "empty batch");
-  std::map<SeriesId, std::int64_t> candidate;
+  std::unordered_map<SeriesId, std::int64_t> candidate;
   for (const auto& point : points) {
     if (point.timestamp < cutoff_)
       return Result<CommitVersion>::Failure(ErrorCode::BelowExpireCutoff, "point below cutoff");
@@ -241,6 +241,7 @@ std::vector<std::pair<SeriesId,std::int64_t>> CommitCoordinator::LastTimestamps(
   std::vector<std::pair<SeriesId,std::int64_t>> result;
   for(const auto& shard:shards_)for(const auto& [id,series]:shard.series)
     if(series.committed_last_timestamp)result.emplace_back(id,*series.committed_last_timestamp);
+  std::sort(result.begin(),result.end(),[](const auto& a,const auto& b){return a.first<b.first;});
   return result;
 }
 std::uint64_t CommitCoordinator::ActiveBlockBytes() const {
@@ -249,7 +250,7 @@ std::uint64_t CommitCoordinator::ActiveBlockBytes() const {
 }
 std::uint64_t CommitCoordinator::ProjectedBlockBytes(std::span<const DataPoint> points) const {
   std::lock_guard lock(mutex_);
-  std::map<SeriesId,std::size_t> counts;
+  std::unordered_map<SeriesId,std::size_t> counts;
   for(const auto& point:points)++counts[point.series_id];
   std::uint64_t bytes=active_block_bytes_;
   for(const auto& [id,count]:counts){

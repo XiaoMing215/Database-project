@@ -2,12 +2,12 @@
 #include <array>
 #include <functional>
 #include <limits>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
 #include <span>
+#include <unordered_map>
 #include <vector>
 #include "tsdb/config.h"
 #include "tsdb/types.h"
@@ -59,7 +59,7 @@ class CommitCoordinator {
     void Append(const DataPoint& point, CommitVersion version);
     void ReserveMore(std::size_t count);
   };
-  struct Shard { std::map<SeriesId, SeriesBuffer> series; };
+  struct Shard { std::unordered_map<SeriesId, SeriesBuffer> series; };
   SeriesBuffer* Find(SeriesId id);
   const SeriesBuffer* Find(SeriesId id) const;
   Config config_;
