@@ -83,24 +83,30 @@ Result<std::vector<SegmentSeries>> LocateSegmentSeries(const std::filesystem::pa
      dir!=dir2||index!=index2||dir<56||index<=dir||index>size-24){close();return Corrupt<std::vector<SegmentSeries>>();}
   if(size-dir-24>metadata_limit){close();return Result<std::vector<SegmentSeries>>::Failure(
       ErrorCode::ResourceExhausted,"Segment metadata exceeds query limit");}
-  Bytes metadata(size-dir-24);if(!Read(fd,dir,metadata.data(),metadata.size())){close();return Corrupt<std::vector<SegmentSeries>>();}
-  close();
-  p=0;std::uint64_t nseries=0;if(!Take(metadata,p,nseries,8)||nseries>(index-dir-8)/24)
-    return Corrupt<std::vector<SegmentSeries>>();
+  // Read the Series Directory first and prune segments that contain none of the
+  // requested series, avoiding the (larger) Block Index read.
+  Bytes dir_bytes(index-dir);if(!Read(fd,dir,dir_bytes.data(),dir_bytes.size())){close();return Corrupt<std::vector<SegmentSeries>>();}
+  p=0;std::uint64_t nseries=0;if(!Take(dir_bytes,p,nseries,8)||nseries>(dir_bytes.size()-8)/24)
+    {close();return Corrupt<std::vector<SegmentSeries>>();}
   std::map<SeriesId,std::pair<std::uint64_t,std::uint64_t>> directory;
+  bool any_target=false;
   for(std::uint64_t i=0;i<nseries;++i){std::uint64_t id=0,first=0,n=0;
-    if(!Take(metadata,p,id,8)||!Take(metadata,p,first,8)||!Take(metadata,p,n,8)||
-       !directory.emplace(id,std::make_pair(first,n)).second)return Corrupt<std::vector<SegmentSeries>>();}
-  if(p!=index-dir)return Corrupt<std::vector<SegmentSeries>>();
-  std::uint64_t block_count=0;if(!Take(metadata,p,block_count,8)||block_count>(metadata.size()-p)/64)
+    if(!Take(dir_bytes,p,id,8)||!Take(dir_bytes,p,first,8)||!Take(dir_bytes,p,n,8)||
+       !directory.emplace(id,std::make_pair(first,n)).second){close();return Corrupt<std::vector<SegmentSeries>>();}
+    if(ids.contains(id))any_target=true;}
+  if(p!=dir_bytes.size()){close();return Corrupt<std::vector<SegmentSeries>>();}
+  if(!any_target){close();return Result<std::vector<SegmentSeries>>::Success({});}
+  Bytes idx_bytes(size-24-index);if(!Read(fd,index,idx_bytes.data(),idx_bytes.size())){close();return Corrupt<std::vector<SegmentSeries>>();}
+  close();
+  p=0;std::uint64_t block_count=0;if(!Take(idx_bytes,p,block_count,8)||block_count>(idx_bytes.size()-8)/64)
     return Corrupt<std::vector<SegmentSeries>>();
   auto file=std::make_shared<SegmentFile>(path);
   if(!file->valid())return Result<std::vector<SegmentSeries>>::Failure(ErrorCode::PersistenceError,"cannot pin Segment");
   std::map<SeriesId,SegmentSeries> selected;
   for(std::uint64_t i=0;i<block_count;++i){std::uint64_t id=0,offset=0,n=0,first=0,last=0,sum=0,min=0,max=0;
-    if(!Take(metadata,p,id,8)||!Take(metadata,p,offset,8)||!Take(metadata,p,n,8)||
-       !Take(metadata,p,first,8)||!Take(metadata,p,last,8)||!Take(metadata,p,sum,8)||
-       !Take(metadata,p,min,8)||!Take(metadata,p,max,8))return Corrupt<std::vector<SegmentSeries>>();
+    if(!Take(idx_bytes,p,id,8)||!Take(idx_bytes,p,offset,8)||!Take(idx_bytes,p,n,8)||
+       !Take(idx_bytes,p,first,8)||!Take(idx_bytes,p,last,8)||!Take(idx_bytes,p,sum,8)||
+       !Take(idx_bytes,p,min,8)||!Take(idx_bytes,p,max,8))return Corrupt<std::vector<SegmentSeries>>();
     auto found=directory.find(id);if(found==directory.end()||i<found->second.first||
        i>=found->second.first+found->second.second||n==0||n>256||offset>dir||n>(dir-offset)/16)
       return Corrupt<std::vector<SegmentSeries>>();
@@ -109,7 +115,7 @@ Result<std::vector<SegmentSeries>> LocateSegmentSeries(const std::filesystem::pa
       series.id=id;series.file=file;series.blocks.push_back({offset,n,first_time,last_time,
         std::bit_cast<double>(sum),std::bit_cast<double>(min),std::bit_cast<double>(max)});}
   }
-  if(p!=metadata.size())return Corrupt<std::vector<SegmentSeries>>();
+  if(p!=idx_bytes.size())return Corrupt<std::vector<SegmentSeries>>();
   std::vector<SegmentSeries> result;for(auto& [id,series]:selected){(void)id;result.push_back(std::move(series));}
   return Result<std::vector<SegmentSeries>>::Success(std::move(result));
 }
