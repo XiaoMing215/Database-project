@@ -13,10 +13,11 @@
 #include "tsdb/types.h"
 
 namespace tsdb::internal {
+inline constexpr std::size_t kMemBlockPoints = 16;
 struct StoredPoint { DataPoint point; CommitVersion version; };
 struct SeriesView {
   SeriesId id;
-  std::vector<std::shared_ptr<const std::array<StoredPoint,256>>> blocks;
+  std::vector<std::shared_ptr<const std::array<StoredPoint,kMemBlockPoints>>> blocks;
   std::size_t size;
 };
 // Volatile Phase 2 test entry point. The public Engine must not report success
@@ -50,7 +51,7 @@ class CommitCoordinator {
   Result<std::function<void()>> PrepareClearThrough(CommitVersion version);
  private:
   struct SeriesBuffer {
-    std::vector<std::shared_ptr<std::array<StoredPoint, 256>>> blocks;
+    std::vector<std::shared_ptr<std::array<StoredPoint, kMemBlockPoints>>> blocks;
     std::size_t size = 0;
     std::optional<std::int64_t> committed_last_timestamp;
     std::optional<std::int64_t> reserved_last_timestamp;

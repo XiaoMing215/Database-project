@@ -1042,7 +1042,7 @@ Result<CommitVersion> Engine::DurableState::FlushImpl() {
   }
   std::map<std::pair<std::uint32_t,std::int64_t>,std::vector<DataPoint>> groups;
   for(const auto& view:snapshot)for(std::size_t i=0;i<view.size;++i){
-    const auto& point=(*view.blocks[i/256])[i%256].point;
+    const auto& point=(*view.blocks[i/internal::kMemBlockPoints])[i%internal::kMemBlockPoints].point;
     groups[{ShardForSeries(point.series_id,config_),
         internal::WindowId(point.timestamp,config_.window_ms)}].push_back(point);
   }

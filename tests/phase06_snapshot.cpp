@@ -41,7 +41,7 @@ int main(){
   reopened.value().reset();fs::remove_all(root);
   internal::CommitCoordinator memory(Config{});
   DataPoint held{9,1,1};CHECK(memory.Submit(std::span<const DataPoint>(&held,1)));
-  auto views=memory.Capture({9});std::weak_ptr<const std::array<internal::StoredPoint,256>> weak=views[0].blocks[0];
+  auto views=memory.Capture({9});std::weak_ptr<const std::array<internal::StoredPoint,internal::kMemBlockPoints>> weak=views[0].blocks[0];
   internal::QuerySources sources;sources.memory=std::move(views);
   auto cursor=internal::MakeScanCursor(std::move(sources),0,2);CHECK(cursor);
   memory.ClearThrough(1);CHECK(!weak.expired());

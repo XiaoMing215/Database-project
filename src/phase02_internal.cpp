@@ -5,15 +5,15 @@
 namespace tsdb::internal {
 CommitCoordinator::CommitCoordinator(Config config) : config_(config), shards_(config.shard_count) {}
 void CommitCoordinator::SeriesBuffer::Append(const DataPoint& point, CommitVersion version) {
-  if (size / 256 == blocks.size()) blocks.push_back(std::make_shared<std::array<StoredPoint, 256>>());
-  (*blocks[size / 256])[size % 256] = {point,version};
+  if (size / kMemBlockPoints == blocks.size()) blocks.push_back(std::make_shared<std::array<StoredPoint, kMemBlockPoints>>());
+  (*blocks[size / kMemBlockPoints])[size % kMemBlockPoints] = {point,version};
   ++size;
   committed_last_timestamp = point.timestamp;
 }
 void CommitCoordinator::SeriesBuffer::ReserveMore(std::size_t count) {
-  auto needed = (size + count + 255) / 256;
+  auto needed = (size + count + kMemBlockPoints - 1) / kMemBlockPoints;
   blocks.reserve(needed);
-  while (blocks.size() < needed) blocks.push_back(std::make_shared<std::array<StoredPoint, 256>>());
+  while (blocks.size() < needed) blocks.push_back(std::make_shared<std::array<StoredPoint, kMemBlockPoints>>());
 }
 CommitCoordinator::SeriesBuffer* CommitCoordinator::Find(SeriesId id) {
   auto& series = shards_[ShardForSeries(id, config_)].series;
@@ -56,10 +56,10 @@ Result<CommitVersion> CommitCoordinator::ReserveCapacity(std::span<const DataPoi
       auto before=series.blocks.size();
       try {series.ReserveMore(count);}
       catch (...) {
-        active_block_bytes_+=(series.blocks.size()-before)*sizeof(std::array<StoredPoint,256>);
+        active_block_bytes_+=(series.blocks.size()-before)*sizeof(std::array<StoredPoint,kMemBlockPoints>);
         throw;
       }
-      active_block_bytes_+=(series.blocks.size()-before)*sizeof(std::array<StoredPoint,256>);
+      active_block_bytes_+=(series.blocks.size()-before)*sizeof(std::array<StoredPoint,kMemBlockPoints>);
     }
   } catch (const std::bad_alloc&) {
     return Result<CommitVersion>::Failure(ErrorCode::PersistenceError, "cannot reserve apply capacity");
@@ -91,19 +91,19 @@ Result<CommitVersion> CommitCoordinator::ValidateAndReserve(
     auto* series=Find(id);auto size=series?series->size:0;
     auto reserved=series?series->reserved_point_count:0;
     auto existing=series?series->blocks.size():0;
-    auto needed=(size+reserved+count+255)/256;
-    if(needed>existing)projected+=(needed-existing)*sizeof(std::array<StoredPoint,256>);
+    auto needed=(size+reserved+count+kMemBlockPoints - 1)/kMemBlockPoints;
+    if(needed>existing)projected+=(needed-existing)*sizeof(std::array<StoredPoint,kMemBlockPoints>);
   }
   if(projected>hard_bytes)
     return Result<CommitVersion>::Failure(ErrorCode::ResourceExhausted,"MemTable block limit exceeded");
   try{
     for(const auto& [id,count]:counts){
       auto& series=shards_[ShardForSeries(id,config_)].series[id];
-      auto needed=(series.size+series.reserved_point_count+count+255)/256;
+      auto needed=(series.size+series.reserved_point_count+count+kMemBlockPoints - 1)/kMemBlockPoints;
       series.blocks.reserve(needed);
       while(series.blocks.size()<needed){
-        series.blocks.push_back(std::make_shared<std::array<StoredPoint,256>>());
-        active_block_bytes_+=sizeof(std::array<StoredPoint,256>);
+        series.blocks.push_back(std::make_shared<std::array<StoredPoint,kMemBlockPoints>>());
+        active_block_bytes_+=sizeof(std::array<StoredPoint,kMemBlockPoints>);
       }
     }
   }catch(const std::bad_alloc&){
@@ -126,7 +126,7 @@ CommitVersion CommitCoordinator::ApplyPrepared(std::span<const DataPoint> points
     auto* series=Find(point.series_id);
     auto before=series->blocks.size();
     series->Append(point,version);
-    active_block_bytes_+=(series->blocks.size()-before)*sizeof(std::array<StoredPoint,256>);
+    active_block_bytes_+=(series->blocks.size()-before)*sizeof(std::array<StoredPoint,kMemBlockPoints>);
     if(series->reserved_point_count>0)--series->reserved_point_count;
     if(series->reserved_point_count==0)series->reserved_last_timestamp.reset();
   }
@@ -163,7 +163,7 @@ Result<CommitVersion> CommitCoordinator::Submit(std::span<const DataPoint> point
     auto* series=Find(point.series_id);
     auto before=series->blocks.size();
     series->Append(point,version_+1);
-    active_block_bytes_+=(series->blocks.size()-before)*sizeof(std::array<StoredPoint,256>);
+    active_block_bytes_+=(series->blocks.size()-before)*sizeof(std::array<StoredPoint,kMemBlockPoints>);
   }
   for (auto [id, ignored] : candidate) { (void)ignored; Find(id)->reserved_last_timestamp.reset(); }
   return Result<CommitVersion>::Success(++version_);
@@ -181,7 +181,7 @@ std::vector<DataPoint> CommitCoordinator::Snapshot() const {
   std::vector<DataPoint> result;
   for (const auto& shard : shards_) for (const auto& [id, series] : shard.series) {
     (void)id;
-    for (std::size_t i = 0; i < series.size; ++i) result.push_back((*series.blocks[i / 256])[i % 256].point);
+    for (std::size_t i = 0; i < series.size; ++i) result.push_back((*series.blocks[i / kMemBlockPoints])[i % kMemBlockPoints].point);
   }
   std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
     return std::tie(a.timestamp, a.series_id) < std::tie(b.timestamp, b.series_id);
@@ -204,8 +204,8 @@ std::vector<SeriesView> CommitCoordinator::Capture(const std::set<SeriesId>& ids
   std::vector<SeriesView> result;
   for(auto id:ids) if(auto* series=Find(id); series && series->size>0) {
     SeriesView view{id,{},series->size};
-    view.blocks.reserve((series->size+255)/256);
-    for(std::size_t i=0;i<(series->size+255)/256;++i)view.blocks.push_back(series->blocks[i]);
+    view.blocks.reserve((series->size+kMemBlockPoints - 1)/kMemBlockPoints);
+    for(std::size_t i=0;i<(series->size+kMemBlockPoints - 1)/kMemBlockPoints;++i)view.blocks.push_back(series->blocks[i]);
     result.push_back(std::move(view));
   }
   return result;
@@ -216,8 +216,8 @@ std::vector<SeriesView> CommitCoordinator::CaptureAll() const {
   for(const auto& shard:shards_)for(const auto& [id,series]:shard.series){
     if(series.size==0)continue;
     SeriesView view{id,{},series.size};
-    view.blocks.reserve((series.size+255)/256);
-    for(std::size_t i=0;i<(series.size+255)/256;++i)view.blocks.push_back(series.blocks[i]);
+    view.blocks.reserve((series.size+kMemBlockPoints - 1)/kMemBlockPoints);
+    for(std::size_t i=0;i<(series.size+kMemBlockPoints - 1)/kMemBlockPoints;++i)view.blocks.push_back(series.blocks[i]);
     result.push_back(std::move(view));
   }
   return result;
@@ -254,9 +254,9 @@ std::uint64_t CommitCoordinator::ProjectedBlockBytes(std::span<const DataPoint> 
   std::uint64_t bytes=active_block_bytes_;
   for(const auto& [id,count]:counts){
     auto* series=Find(id);
-    auto needed=((series?series->size+series->reserved_point_count:0)+count+255)/256;
+    auto needed=((series?series->size+series->reserved_point_count:0)+count+kMemBlockPoints - 1)/kMemBlockPoints;
     auto existing=series?series->blocks.size():0;
-    if(needed>existing)bytes+=(needed-existing)*sizeof(std::array<StoredPoint,256>);
+    if(needed>existing)bytes+=(needed-existing)*sizeof(std::array<StoredPoint,kMemBlockPoints>);
   }
   return bytes;
 }
@@ -273,10 +273,10 @@ Result<std::function<void()>> CommitCoordinator::PrepareClearThrough(CommitVersi
   try {
     for(auto& shard:shards_)for(auto& [id,series]:shard.series){
       (void)id;SeriesBuffer retained;
-      for(std::size_t i=0;i<series.size;++i){auto stored=(*series.blocks[i/256])[i%256];
+      for(std::size_t i=0;i<series.size;++i){auto stored=(*series.blocks[i/kMemBlockPoints])[i%kMemBlockPoints];
         if(stored.version>version)retained.Append(stored.point,stored.version);}
       retained.committed_last_timestamp=series.committed_last_timestamp;
-      retained_bytes+=retained.blocks.size()*sizeof(std::array<StoredPoint,256>);
+      retained_bytes+=retained.blocks.size()*sizeof(std::array<StoredPoint,kMemBlockPoints>);
       staged.emplace_back(&series,std::move(retained));
     }
     std::function<void()> install=[this,retained_bytes,staged=std::move(staged)]() mutable noexcept {

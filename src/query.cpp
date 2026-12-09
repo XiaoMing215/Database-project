@@ -36,7 +36,7 @@ std::int64_t BucketEndOf(std::int64_t bucket,std::int64_t end,std::int64_t windo
   return std::bit_cast<std::int64_t>(static_cast<std::uint64_t>(bucket)+static_cast<std::uint64_t>(window));
 }
 const DataPoint& At(const SeriesView& view,std::size_t pos){
-  return (*view.blocks[pos/256])[pos%256].point;
+  return (*view.blocks[pos/kMemBlockPoints])[pos%kMemBlockPoints].point;
 }
 struct Source {
   bool disk=false;

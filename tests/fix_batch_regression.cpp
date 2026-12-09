@@ -76,7 +76,7 @@ int main(){
     CHECK(!rejected&&rejected.error().code==ErrorCode::InvalidArgument);
     Config config;
     config.query_total_source_bytes=sizeof(internal::SeriesView)+sizeof(
-        std::shared_ptr<const std::array<internal::StoredPoint,256>>);
+        std::shared_ptr<const std::array<internal::StoredPoint,internal::kMemBlockPoints>>);
     auto path=root/"query-budget";auto db=Engine::Open(path,config);CHECK(db);
     CHECK(db.value()->Put({1,1,1}));
     auto first=db.value()->Scan({1},0,2);CHECK(first);
