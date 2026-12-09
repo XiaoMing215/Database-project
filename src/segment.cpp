@@ -165,6 +165,66 @@ Result<SegmentSummary> ScanSegment(const std::filesystem::path& root,const Segme
   if(x!=metadata.size()||summary.count!=count)return corrupt();
   return Result<SegmentSummary>::Success(summary);
 }
+Result<SegmentSummary> ValidateSegment(const std::filesystem::path& root,const SegmentInfo& info) {
+  // Header/footer/full-file hash/index structure validation WITHOUT reading
+  // data blocks or visiting points. Used at open to detect corruption cheaply;
+  // per-point order is still checked on read by ScanSegment/ReadBlock.
+  auto corrupt=[] {return Result<SegmentSummary>::Failure(ErrorCode::CorruptLog,"invalid Segment");};
+  auto path=root/info.relative_path;
+  std::error_code ec;auto size=std::filesystem::file_size(path,ec);
+  if(ec||size<80||size>UINT32_MAX)return corrupt();
+  std::ifstream in(path,std::ios::binary);
+  if(!in)return Result<SegmentSummary>::Failure(ErrorCode::PersistenceError,"cannot open Segment");
+  auto read_at=[&](std::uint64_t offset,std::uint8_t* out,std::size_t length){
+    in.clear();in.seekg(static_cast<std::streamoff>(offset));
+    if(!in)return false;
+    in.read(reinterpret_cast<char*>(out),static_cast<std::streamsize>(length));
+    return static_cast<bool>(in);
+  };
+  Bytes header(56),footer(24);
+  if(!read_at(0,header.data(),header.size())||!read_at(size-24,footer.data(),footer.size()))return corrupt();
+  std::size_t p=0;std::uint64_t magic=0,format=0,shard=0,window=0,generation=0,count=0,dir=0,index=0;
+  if(!Take(header,p,magic,8)||!Take(header,p,format,4)||!Take(header,p,shard,4)||!Take(header,p,window,8)||
+      !Take(header,p,generation,8)||!Take(header,p,count,8)||!Take(header,p,dir,8)||!Take(header,p,index,8))return corrupt();
+  if(magic!=UINT64_C(0x31534d5354444254)||format!=1||shard!=info.shard||
+     std::bit_cast<std::int64_t>(window)!=info.window||generation!=info.generation||
+     dir<p||index<=dir||index>size-24)return corrupt();
+  std::size_t f=0;std::uint64_t dir2=0,index2=0,hash=0;
+  if(!Take(footer,f,dir2,8)||!Take(footer,f,index2,8)||!Take(footer,f,hash,8)||dir!=dir2||index!=index2)return corrupt();
+  std::array<std::uint8_t,64*1024> chunk{};
+  std::uint64_t computed=UINT64_C(14695981039346656037);
+  for(std::uint64_t offset=0;offset<size-8;){
+    auto length=static_cast<std::size_t>(std::min<std::uint64_t>(chunk.size(),size-8-offset));
+    if(!read_at(offset,chunk.data(),length))return corrupt();
+    computed=Hash(chunk.data(),length,computed);offset+=length;
+  }
+  if(computed!=hash)return corrupt();
+  constexpr std::uint64_t kMaxIndexBytes=64*1024*1024;
+  if(size-dir-24>kMaxIndexBytes)
+    return Result<SegmentSummary>::Failure(ErrorCode::ResourceExhausted,"Segment index exceeds scan limit");
+  Bytes metadata(size-dir-24);
+  if(!read_at(dir,metadata.data(),metadata.size()))return corrupt();
+  std::size_t d=0;std::uint64_t series_count=0;
+  if(index-dir<8||!Take(metadata,d,series_count,8)||series_count>(index-dir-d)/24)return corrupt();
+  std::map<SeriesId,std::pair<std::uint64_t,std::uint64_t>> directory;
+  for(std::uint64_t i=0;i<series_count;++i){std::uint64_t id=0,first=0,n=0;
+    if(!Take(metadata,d,id,8)||!Take(metadata,d,first,8)||!Take(metadata,d,n,8)||!directory.emplace(id,std::make_pair(first,n)).second)return corrupt();}
+  if(d!=index-dir)return corrupt();
+  std::size_t x=index-dir;std::uint64_t blocks=0;
+  if(!Take(metadata,x,blocks,8)||blocks>(metadata.size()-x)/64)return corrupt();
+  SegmentSummary summary;
+  for(std::uint64_t i=0;i<blocks;++i){std::uint64_t id=0,offset=0,n=0,first=0,last=0,sum=0,min=0,max=0;
+    if(!Take(metadata,x,id,8)||!Take(metadata,x,offset,8)||!Take(metadata,x,n,8)||!Take(metadata,x,first,8)||
+       !Take(metadata,x,last,8)||!Take(metadata,x,sum,8)||!Take(metadata,x,min,8)||!Take(metadata,x,max,8))return corrupt();
+    (void)sum;(void)min;(void)max;(void)last;
+    auto found=directory.find(id);if(found==directory.end()||i<found->second.first||
+       i>=found->second.first+found->second.second||n==0||n>256||offset>dir||n>(dir-offset)/16)return corrupt();
+    summary.min_timestamp=std::min(summary.min_timestamp,std::bit_cast<std::int64_t>(first));
+    summary.count+=n;
+  }
+  if(x!=metadata.size()||summary.count!=count)return corrupt();
+  return Result<SegmentSummary>::Success(summary);
+}
 Result<std::vector<DataPoint>> ReadSegment(const std::filesystem::path& root,const SegmentInfo& info) {
   std::vector<DataPoint> points;
   auto scanned=ScanSegment(root,info,[&](const DataPoint& point){points.push_back(point);return true;});

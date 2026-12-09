@@ -68,8 +68,8 @@ Result<Checkpoint> ReadCheckpoint(const std::filesystem::path& root,std::uint32_
 }
 Result<CommitVersion> PublishManifest(const std::filesystem::path& root,CommitVersion generation,
     const std::vector<SegmentInfo>& segments){
-  std::ostringstream body;body<<"TSDBMAN1 "<<generation<<' '<<segments.size()<<'\n';
-  for(const auto& x:segments)body<<x.relative_path.generic_string()<<' '<<x.shard<<' '<<x.window<<' '<<x.generation<<'\n';
+  std::ostringstream body;body<<"TSDBMAN2 "<<generation<<' '<<segments.size()<<'\n';
+  for(const auto& x:segments)body<<x.relative_path.generic_string()<<' '<<x.shard<<' '<<x.window<<' '<<x.generation<<' '<<x.min_timestamp<<'\n';
   auto sealed=Seal(body.str());
   if(segments.size()>100000||sealed.size()>kMaxMetadataBytes)
     return Result<CommitVersion>::Failure(ErrorCode::ResourceExhausted,"Manifest capacity exceeded");
@@ -84,12 +84,15 @@ Result<std::vector<SegmentInfo>> ReadManifest(const std::filesystem::path& root,
   auto content=ReadSealed(root/("MANIFEST."+std::to_string(generation)));
   if(!content)return Result<std::vector<SegmentInfo>>::Failure(content.error().code,content.error().message);
   std::istringstream in(content.value());std::string magic;CommitVersion stored=0;std::size_t count=0;
-  if(!(in>>magic>>stored>>count)||magic!="TSDBMAN1"||stored!=generation||count>100000)
+  if(!(in>>magic>>stored>>count)||(magic!="TSDBMAN1"&&magic!="TSDBMAN2")||stored!=generation||count>100000)
     return Result<std::vector<SegmentInfo>>::Failure(ErrorCode::CorruptMetadata,"invalid manifest header");
+  const bool has_min_timestamp=(magic=="TSDBMAN2");
   std::vector<SegmentInfo> segments;for(std::size_t i=0;i<count;++i){SegmentInfo x;
     if(!(in>>x.relative_path>>x.shard>>x.window>>x.generation)||x.generation>generation||
        x.relative_path.is_absolute()||x.relative_path.string().find("..")!=std::string::npos)
       return Result<std::vector<SegmentInfo>>::Failure(ErrorCode::CorruptMetadata,"invalid manifest entry");
+    if(has_min_timestamp&&!(in>>x.min_timestamp))
+      return Result<std::vector<SegmentInfo>>::Failure(ErrorCode::CorruptMetadata,"invalid manifest min_timestamp");
     segments.push_back(std::move(x));}
   std::string extra;if(in>>extra)return Result<std::vector<SegmentInfo>>::Failure(ErrorCode::CorruptMetadata,"manifest extra entries");
   return Result<std::vector<SegmentInfo>>::Success(std::move(segments));

@@ -27,4 +27,5 @@ Result<std::vector<DataPoint>> ReadSegment(const std::filesystem::path& root,
                                            const SegmentInfo& info);
 Result<SegmentSummary> ScanSegment(const std::filesystem::path& root,const SegmentInfo& info,
                                   const std::function<bool(const DataPoint&)>& visit);
+Result<SegmentSummary> ValidateSegment(const std::filesystem::path& root,const SegmentInfo& info);
 } // namespace tsdb::internal

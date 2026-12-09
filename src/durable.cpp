@@ -468,40 +468,17 @@ Result<CommitVersion> Engine::DurableState::Recover() {
   auto manifest=internal::ReadManifest(path_,checkpoint_.generation);
   if(!manifest) return Result<CommitVersion>::Failure(manifest.error().code,manifest.error().message);
   segments_=manifest.value();
-  std::map<SeriesId,std::vector<std::pair<std::int64_t,std::int64_t>>> persisted_ranges;
-  bool has_persisted_points=false;
   for(auto& info:segments_) {
     if(info.shard>=config_.shard_count)
       return Result<CommitVersion>::Failure(ErrorCode::CorruptMetadata,"manifest shard outside configuration");
-    std::map<SeriesId,std::pair<std::int64_t,std::int64_t>> local_ranges;
-    auto segment=internal::ScanSegment(path_,info,[&](const DataPoint& point){
-      if(ShardForSeries(point.series_id,config_)!=info.shard||
-          internal::WindowId(point.timestamp,config_.window_ms)!=info.window)
-        return false;
-      auto [found,inserted]=local_ranges.emplace(point.series_id,
-          std::make_pair(point.timestamp,point.timestamp));
-      if(!inserted){
-        if(point.timestamp<=found->second.second)return false;
-        found->second.second=point.timestamp;
-      }
-      has_persisted_points=true;
-      return true;
-    });
-    if(!segment)return Result<CommitVersion>::Failure(segment.error().code,segment.error().message);
-    info.min_timestamp=segment.value().min_timestamp;
-    for(const auto& [id,range]:local_ranges)persisted_ranges[id].push_back(range);
+    auto validated=internal::ValidateSegment(path_,info);
+    if(!validated)return Result<CommitVersion>::Failure(validated.error().code,validated.error().message);
   }
   if(checkpoint_.version>0) {
-    if(!has_persisted_points&&checkpoint_.cutoff_version!=checkpoint_.version&&checkpoint_.highwater.empty())
+    if(segments_.empty()&&checkpoint_.cutoff_version!=checkpoint_.version&&checkpoint_.highwater.empty())
       return Result<CommitVersion>::Failure(ErrorCode::CorruptMetadata,"checkpoint has no Segment data");
-    for(auto& [id,ranges]:persisted_ranges){
-      std::sort(ranges.begin(),ranges.end());
-      for(std::size_t i=1;i<ranges.size();++i)if(ranges[i].first<=ranges[i-1].second)
-        return Result<CommitVersion>::Failure(ErrorCode::CorruptLog,"invalid Segment point order");
-      memory_.RestoreLast(id,ranges.back().second);
-    }
     memory_.RestoreVersion(checkpoint_.version);
-  } else if(has_persisted_points) return Result<CommitVersion>::Failure(ErrorCode::CorruptMetadata,"Segment without checkpoint");
+  } else if(!segments_.empty()) return Result<CommitVersion>::Failure(ErrorCode::CorruptMetadata,"Segment without checkpoint");
   for(const auto& [id,timestamp]:checkpoint_.highwater)memory_.RestoreLast(id,timestamp);
   std::vector<RecordReader> wal_readers;
   wal_readers.reserve(config_.shard_count);
