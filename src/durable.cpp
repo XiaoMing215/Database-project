@@ -88,14 +88,16 @@ bool AppendRecords(const std::filesystem::path& path,std::span<const EncodedReco
   }
   if(okay){
     auto start=std::chrono::steady_clock::now();
-    auto synced=::fsync(fd)==0;
+    auto synced=::fdatasync(fd)==0;
     if(stats){stats->fsync_count=1;stats->fsync_ns=std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now()-start).count();}
     okay=synced;
   }
   if(stats&&okay)stats->bytes=total;
   if(::close(fd)!=0) okay=false;
-  return okay && SyncDir(path.parent_path());
+  // Append-only WAL/CommitLog: fdatasync persists data + size; the directory
+  // entry is synced once at file creation (rotation / init), not per append.
+  return okay;
 }
 bool AppendRecord(const std::filesystem::path& path,std::uint8_t type,const Bytes& payload,
                   AppendStats* stats=nullptr){
