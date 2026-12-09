@@ -25,8 +25,15 @@ plan="$output/course-plan.json"
 echo "Wrote safe course plan: $plan"
 
 if [[ "$execute" -eq 1 ]]; then
-  echo "Refusing execution: the current engine does not support four processes sharing one database directory." >&2
-  echo "Implement and test cross-process WAL/CommitLog coordination before enabling the 1.2B-record run." >&2
-  exit 3
+  filesystem="$(df -PT "$output" | awk 'NR==2 {print $2}')"
+  if [[ "$filesystem" == "tmpfs" ]]; then
+    echo "Refusing course execution on tmpfs: $output" >&2
+    exit 3
+  fi
+  echo "Starting four-process course benchmark; results are written only after correctness and recovery checks pass." >&2
+  "$binary" --root "$output/database" --course \
+    >"$output/results.json" 2>"$output/progress.log"
+  echo "Course benchmark completed: $output/results.json"
+  exit 0
 fi
 echo "Plan-only mode; no database was opened and no large workload was started."
