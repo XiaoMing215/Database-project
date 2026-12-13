@@ -16,6 +16,7 @@
 #include "manifest.h"
 #include "query.h"
 #include "compaction.h"
+#include "tsdb/write_budget.h"
 
 namespace tsdb {
 namespace internal {
@@ -36,6 +37,7 @@ class Engine::DurableState {
   friend Result<std::vector<DataPoint>> internal::RecoverSnapshotForTest(const std::filesystem::path&, Config);
   DurableState(std::filesystem::path path, Config config)
       : path_(std::move(path)), config_(config), memory_(config),
+        write_budget_(config.write_inflight_bytes),
         query_permit_pool_(std::make_shared<internal::QueryPermitPool>(config.query_concurrency_limit)) {
     metrics_.shard_wal_bytes.resize(config.shard_count);
     metrics_.shard_fsync_count.resize(config.shard_count);
@@ -62,11 +64,13 @@ class Engine::DurableState {
   std::filesystem::path path_;
   Config config_;
   internal::CommitCoordinator memory_;
+  internal::WriteBudget write_budget_;
   std::mutex mutex_;
   std::shared_mutex log_epoch_mutex_;
   enum class MutationKind { Write, Expire };
   struct MutationRequest {
     MutationKind kind=MutationKind::Write;
+    internal::WriteBudget::Lease payload_lease;
     std::vector<DataPoint> points;
     std::int64_t cutoff=0;
     std::promise<Result<CommitVersion>> promise;

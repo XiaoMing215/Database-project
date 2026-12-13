@@ -17,6 +17,9 @@ Result<Config> ValidateConfig(Config config) {
      config.shard_worker_threads==0||config.shard_worker_threads>4){
     return Result<Config>::Failure(ErrorCode::InvalidArgument,"invalid write group configuration");
   }
+  if (config.write_inflight_bytes < sizeof(DataPoint)) {
+    return Result<Config>::Failure(ErrorCode::InvalidArgument,"write_inflight_bytes must hold one data point");
+  }
   if (config.memtable_soft_bytes == 0 ||
       config.memtable_hard_bytes < config.memtable_soft_bytes ||
       config.memtable_hard_bytes < 256 * (sizeof(DataPoint) + sizeof(CommitVersion))) {

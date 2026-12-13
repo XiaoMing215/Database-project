@@ -1,4 +1,5 @@
 #include <tsdb/engine.h>
+#include <tsdb/write_budget.h>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -39,6 +40,38 @@ int DrainCount(CursorPtr<DataPoint>& cursor) {
 }  // namespace
 
 int main(){
+  // The byte budget has an exact boundary, a real wait/release handoff,
+  // immediate permanent rejection, close wakeup, and no leaked lease.
+  {
+    internal::WriteBudget budget(2 * sizeof(DataPoint));
+    auto first = budget.Acquire(2, sizeof(DataPoint));
+    CHECK(first && budget.used_bytes() == 2 * sizeof(DataPoint));
+    auto oversized = budget.Acquire(3, sizeof(DataPoint));
+    CHECK(!oversized && budget.used_bytes() == 2 * sizeof(DataPoint));
+    auto waiting = std::async(std::launch::async, [&] {
+      return budget.Acquire(1, sizeof(DataPoint));
+    });
+    CHECK(waiting.wait_for(50ms) == std::future_status::timeout);
+    first.reset();
+    auto second = waiting.get();
+    CHECK(second && budget.peak_bytes() == 2 * sizeof(DataPoint));
+    second.reset();
+    CHECK(budget.used_bytes() == 0);
+    auto held = budget.Acquire(2, sizeof(DataPoint));
+    auto closing = std::async(std::launch::async, [&] {
+      return budget.Acquire(1, sizeof(DataPoint));
+    });
+    CHECK(closing.wait_for(50ms) == std::future_status::timeout);
+    budget.Close();
+    CHECK(!closing.get());
+    held.reset();
+    CHECK(budget.used_bytes() == 0);
+  }
+  {
+    Config invalid;
+    invalid.write_inflight_bytes = sizeof(DataPoint) - 1;
+    CHECK(!ValidateConfig(invalid));
+  }
   Config config;
   config.memtable_soft_bytes=8*1024;
   config.memtable_hard_bytes=16*1024;
@@ -57,6 +90,32 @@ int main(){
     auto empty=too_large.value()->Scan({1,2,3,4,5},0,2);CHECK(empty);
     CHECK(!empty.value()->Next().value());
     empty.value()->Close();too_large.value().reset();
+  }
+
+  // The native entry point rejects above hard_bytes / sizeof(DataPoint)
+  // without changing logs, flushes, or the historical timestamp sequence.
+  {
+    auto bounded=Engine::Open(base/"entry-budget",config);CHECK(bounded);
+    for(std::int64_t timestamp=1;timestamp<=3;++timestamp)
+      CHECK(bounded.value()->Put({1,timestamp,static_cast<double>(timestamp)}));
+    auto before=bounded.value()->GetMetrics();
+    std::vector<DataPoint> big;
+    const auto over_budget=config.memtable_hard_bytes/sizeof(DataPoint)+1;
+    for(std::size_t i=0;i<over_budget;++i)
+      big.push_back({static_cast<SeriesId>(100+i),1,static_cast<double>(i)});
+    auto rejected=bounded.value()->WriteBatch(big);
+    CHECK(!rejected&&rejected.error().code==ErrorCode::ResourceExhausted);
+    auto after=bounded.value()->GetMetrics();
+    CHECK(after.commit_log_bytes==before.commit_log_bytes&&
+          after.commit_fsync_count==before.commit_fsync_count&&
+          after.automatic_flushes==before.automatic_flushes&&
+          after.shard_wal_bytes==before.shard_wal_bytes);
+    bounded.value().reset();
+    auto reopened=Engine::Open(base/"entry-budget",config);CHECK(reopened);
+    CHECK(reopened.value()->Put({1,4,4.0}));
+    auto scan=reopened.value()->Scan({1},0,5);CHECK(scan);
+    CHECK(DrainCount(scan.value())==4);
+    scan.value()->Close();reopened.value().reset();
   }
 
   // Fill to the hard limit, then the next write blocks on synchronous flush.
@@ -106,6 +165,40 @@ int main(){
     auto kept=recovered.value()->Scan(SeriesRange(kTooLargeSeries),0,2);CHECK(kept);
     CHECK(DrainCount(kept.value())==static_cast<int>(kBlocksToHard));
     kept.value()->Close();recovered.value().reset();
+  }
+
+  // After an oversized rejection, crash the next legal batch after PREPARE.
+  // Recovery must retain only history and permit that timestamp again.
+  {
+    auto crash_root=base/"oversized-crash";
+    auto setup=Engine::Open(crash_root,config);CHECK(setup);
+    for(std::int64_t timestamp=1;timestamp<=3;++timestamp)
+      CHECK(setup.value()->Put({1,timestamp,static_cast<double>(timestamp)}));
+    setup.value().reset();
+    auto child=fork();CHECK(child>=0);
+    if(child==0){
+      setenv("TSDB_CRASH_AT","after_prepare",1);
+      auto crashing=Engine::Open(crash_root,config);
+      if(!crashing)::_exit(90);
+      std::vector<DataPoint> big;
+      const auto over_budget=config.memtable_hard_bytes/sizeof(DataPoint)+1;
+      for(std::size_t i=0;i<over_budget;++i)
+        big.push_back({static_cast<SeriesId>(100+i),1,static_cast<double>(i)});
+      auto rejected=crashing.value()->WriteBatch(big);
+      if(rejected||rejected.error().code!=ErrorCode::ResourceExhausted)::_exit(91);
+      auto next=crashing.value()->Put({1,4,4.0});
+      if(next)::_exit(92);
+      ::_exit(93);
+    }
+    int status=0;
+    CHECK(waitpid(child,&status,0)==child);
+    CHECK(WIFEXITED(status)&&WEXITSTATUS(status)==77);
+    auto recovered=Engine::Open(crash_root,config);CHECK(recovered);
+    auto historical=recovered.value()->Scan({1},0,4);CHECK(historical);
+    CHECK(DrainCount(historical.value())==3);
+    historical.value()->Close();
+    CHECK(recovered.value()->Put({1,4,4.0}));
+    recovered.value().reset();
   }
 
   // Crash during flush publication must not lose committed data.

@@ -367,6 +367,7 @@ Result<std::unique_ptr<Engine::DurableState>> Engine::DurableState::Open(
   return Result<std::unique_ptr<DurableState>>::Success(std::move(state));
 }
 Engine::DurableState::~DurableState() {
+  write_budget_.Close();
   {std::lock_guard lock(mutation_mutex_);stop_mutation_=true;}
   mutation_cv_.notify_all();mutation_space_cv_.notify_all();
   if(mutation_worker_.joinable())mutation_worker_.join();
@@ -583,18 +584,23 @@ Result<std::vector<CommitVersion>> Engine::DurableState::AllocateIds(std::size_t
 }
 
 Result<CommitVersion> Engine::DurableState::Write(std::span<const DataPoint> points) {
-  auto request=std::make_shared<MutationRequest>();request->kind=MutationKind::Write;
-  try{request->points.assign(points.begin(),points.end());}
-  catch(const std::bad_alloc&){return Result<CommitVersion>::Failure(
-      ErrorCode::ResourceExhausted,"cannot queue write batch");}
-  request->enqueued_at=std::chrono::steady_clock::now();auto response=request->promise.get_future();
-  {
-    std::unique_lock lock(mutation_mutex_);
-    mutation_space_cv_.wait(lock,[&]{return stop_mutation_||mutation_requests_.size()<config_.write_queue_limit;});
-    if(stop_mutation_)return Result<CommitVersion>::Failure(ErrorCode::Fatal,"engine is closing");
-    mutation_requests_.push_back(request);
+  if(points.size()>write_budget_.limit_bytes()/sizeof(DataPoint))
+    return Result<CommitVersion>::Failure(
+        ErrorCode::ResourceExhausted,"write batch exceeds in-flight byte budget");
+  try {
+    auto request=std::make_shared<MutationRequest>(); request->kind=MutationKind::Write;
+    auto lease=write_budget_.Acquire(points.size(),sizeof(DataPoint));
+    if(!lease)return Result<CommitVersion>::Failure(ErrorCode::Fatal,"engine is closing");
+    request->payload_lease=std::move(*lease); request->points.assign(points.begin(),points.end());
+    request->enqueued_at=std::chrono::steady_clock::now(); auto response=request->promise.get_future();
+    { std::unique_lock lock(mutation_mutex_);
+      mutation_space_cv_.wait(lock,[&]{return stop_mutation_||mutation_requests_.size()<config_.write_queue_limit;});
+      if(stop_mutation_)return Result<CommitVersion>::Failure(ErrorCode::Fatal,"engine is closing");
+      mutation_requests_.push_back(request); }
+    mutation_cv_.notify_one(); return response.get();
+  } catch(const std::bad_alloc&) {
+    return Result<CommitVersion>::Failure(ErrorCode::ResourceExhausted,"cannot queue write batch");
   }
-  mutation_cv_.notify_one();return response.get();
 }
 Result<CommitVersion> Engine::DurableState::Expire(std::int64_t cutoff) {
   auto request=std::make_shared<MutationRequest>();request->kind=MutationKind::Expire;

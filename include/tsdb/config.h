@@ -21,6 +21,7 @@ struct Config {
   std::uint32_t write_group_max = 64;
   std::uint32_t write_group_wait_us = 200;
   std::uint32_t shard_worker_threads = 4;
+  std::uint64_t write_inflight_bytes = 64 * 1024 * 1024;
   // Runtime limits for active MemTable blocks, not a process RSS limit.
   std::uint64_t memtable_soft_bytes = 64 * 1024 * 1024;
   std::uint64_t memtable_hard_bytes = 128 * 1024 * 1024;
