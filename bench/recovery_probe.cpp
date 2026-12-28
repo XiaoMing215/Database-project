@@ -1,3 +1,4 @@
+#include "verify_ranges.h"
 #include <tsdb/engine.h>
 #include <chrono>
 #include <filesystem>
@@ -16,13 +17,13 @@ int main(int argc,char** argv){
   auto opened=Clock::now();
   if(!db){std::cerr<<"open failed: "<<db.error().message<<'\n';return 2;}
   std::set<SeriesId> ids;for(SeriesId id=1;id<=10000;++id)ids.insert(id);
-  auto scan=db.value()->Scan(ids,0,INT64_MAX);if(!scan)return 2;
   std::uint64_t count=0;std::int64_t previous_time=INT64_MIN;SeriesId previous_id=0;
-  for(;;){auto next=scan.value()->Next();if(!next)return 2;if(!next.value())break;
-    auto point=*next.value();if(point.timestamp<previous_time||
-      (point.timestamp==previous_time&&point.series_id<=previous_id))return 2;
+  if(!bench::CheckAll(*db.value(),ids,[&](const DataPoint& point){
+    if(point.timestamp<previous_time||
+      (point.timestamp==previous_time&&point.series_id<=previous_id)||point.value!=point.timestamp)return false;
     previous_time=point.timestamp;previous_id=point.series_id;++count;
-  }
+    return true;
+  }))return 2;
   auto end=Clock::now();struct rusage usage{};getrusage(RUSAGE_SELF,&usage);
   if(count!=expected){std::cerr<<"expected "<<expected<<" points, got "<<count<<'\n';return 2;}
   std::cout<<"{\"points\":"<<count<<",\"open_ms\":"

@@ -1,4 +1,5 @@
 #include <tsdb/engine.h>
+#include "scatter.h"
 
 #include <algorithm>
 #include <array>
@@ -41,6 +42,7 @@ struct Options {
   std::size_t query_repeats = 3;
   std::size_t legacy_batches = 0;
   bool course = false;
+  bool wide = false;
   bool course_plan = false;
 };
 
@@ -84,13 +86,17 @@ bool ReadAll(int fd, void* data, std::size_t size) {
   return true;
 }
 
-std::vector<DataPoint> MakeBatch(std::size_t writer, std::size_t series,
+std::vector<DataPoint> MakeBatch(std::size_t writer, const Options& options,
                                  std::uint64_t offset, std::size_t count) {
-  const auto local_series = series / kProcesses;
+  const auto local_series = options.series / kProcesses;
   std::vector<DataPoint> points;
   points.reserve(count);
   for (std::size_t index = 0; index < count; ++index) {
     const auto sequence = offset + index;
+    if (options.wide) {
+      points.push_back(scatter::Point(writer,sequence,4));
+      continue;
+    }
     const auto local = sequence % local_series;
     const auto timestamp = sequence / local_series + 1;
     const auto id = static_cast<SeriesId>(writer + 1 + kProcesses * local);
@@ -118,12 +124,13 @@ void Usage() {
       << "mp_write_bench --root DIR [--series N] [--batch N] "
          "[--initial-records N] [--append-records N] [--append-seconds N] "
          "[--query-ids N] [--points-per-id N] [--query-repeats N] "
-         "[--batches N] [--course] [--course-plan]\n";
+         "[--medium] [--batches N] [--course] [--course-plan]\n";
 }
 
 bool Parse(int argc, char** argv, Options& options) {
   for (int index = 1; index < argc; ++index) {
     const std::string key = argv[index];
+    if (key == "--medium") { options.wide = true; continue; }
     if (key == "--course") {
       options.course = true;
       continue;
@@ -152,6 +159,20 @@ bool Parse(int argc, char** argv, Options& options) {
     else return false;
   }
 
+  if (options.wide) {
+    // Fixed profile: do not silently override a user-supplied size.
+    for (int i = 1; i < argc; ++i) {
+      const std::string flag = argv[i];
+      if (flag == "--root") { ++i; continue; }
+      if (flag != "--medium") return false;
+    }
+    options.series = 10000;
+    options.batch = 5000;
+    options.initial_records = 40000000;
+    options.query_ids = 100;
+    options.points_per_id = 100000;
+    options.query_repeats = 3;
+  }
   if (options.course || options.course_plan) {
     options.series = 10'000;
     options.batch = 5'000;
@@ -192,14 +213,6 @@ void PrintPlan(const Options& options) {
             << ",\"same_directory_engine_owners\":1"
             << ",\"correctness_model\":\"single coordinator owns Engine; four producers synchronize at each atomic batch barrier\"}"
             << '\n';
-}
-
-double Percentile(std::vector<double> values, double percentile) {
-  if (values.empty()) return 0;
-  std::sort(values.begin(), values.end());
-  const auto index = static_cast<std::size_t>(
-      std::ceil(percentile * static_cast<double>(values.size())) - 1);
-  return values[std::min(index, values.size() - 1)];
 }
 
 std::uint64_t DiskBytes(const fs::path& root) {
@@ -247,7 +260,7 @@ Result<PhaseResult> RunPhase(Engine& db, const Options& options,
       while (remaining != 0) {
         const auto count = static_cast<std::size_t>(
             std::min<std::uint64_t>(remaining, options.batch));
-        const auto points = MakeBatch(writer, options.series, offset, count);
+        const auto points = MakeBatch(writer, options, offset, count);
         if (!Send(pipes[writer - 1][1], points)) ::_exit(3);
         remaining -= count;
         offset += count;
@@ -274,7 +287,7 @@ Result<PhaseResult> RunPhase(Engine& db, const Options& options,
         std::min<std::uint64_t>(remaining, options.batch));
     std::vector<DataPoint> atomic_batch;
     atomic_batch.reserve(own_count * kProcesses);
-    auto own = MakeBatch(0, options.series, offset, own_count);
+    auto own = MakeBatch(0, options, offset, own_count);
     atomic_batch.insert(atomic_batch.end(), own.begin(), own.end());
     for (std::size_t writer = 0; writer < pipes.size(); ++writer) {
       std::vector<DataPoint> producer;
@@ -314,33 +327,6 @@ Result<PhaseResult> RunPhase(Engine& db, const Options& options,
   }
   result.seconds = std::chrono::duration<double>(Clock::now() - started).count();
   return Result<PhaseResult>::Success(result);
-}
-
-Result<std::uint64_t> QueryRange(Engine& db, const std::set<SeriesId>& ids,
-                                 std::int64_t start, std::int64_t end) {
-  auto cursor = db.Scan(ids, start, end);
-  if (!cursor) {
-    return Result<std::uint64_t>::Failure(cursor.error().code,
-                                          cursor.error().message);
-  }
-  std::uint64_t count = 0;
-  for (;;) {
-    auto next = cursor.value()->Next();
-    if (!next) {
-      return Result<std::uint64_t>::Failure(next.error().code,
-                                            next.error().message);
-    }
-    if (!next.value()) break;
-    const auto& point = *next.value();
-    if (point.timestamp < start || point.timestamp >= end ||
-        !ids.contains(point.series_id)) {
-      return Result<std::uint64_t>::Failure(ErrorCode::CorruptMetadata,
-                                            "query returned an invalid point");
-    }
-    ++count;
-  }
-  cursor.value()->Close();
-  return Result<std::uint64_t>::Success(count);
 }
 
 }  // namespace
@@ -414,37 +400,15 @@ int main(int argc, char** argv) {
   const auto total_records = options.initial_records + options.append_records;
   const auto local_series = options.series / kProcesses;
   const auto per_writer_total = total_records / kProcesses;
-  const auto minimum_count = per_writer_total / local_series;
+  const auto minimum_count = options.wide ? 100000ULL : per_writer_total / local_series;
   if (minimum_count < options.points_per_id) {
     std::cerr << "not enough points per id for requested query range\n";
     return 2;
   }
-  const auto query_end = static_cast<std::int64_t>(minimum_count + 1);
-  const auto query_start = query_end - static_cast<std::int64_t>(options.points_per_id);
-  std::set<SeriesId> query_ids;
-  for (SeriesId id = 1; id <= options.query_ids; ++id) query_ids.insert(id);
-
-  std::vector<double> query_ms;
-  std::uint64_t query_points = 0;
-  for (std::size_t repeat = 0; repeat < options.query_repeats; ++repeat) {
-    const auto started = Clock::now();
-    const auto result = QueryRange(*db, query_ids, query_start, query_end);
-    if (!result) {
-      std::cerr << "query failed: " << result.error().message << '\n';
-      return 2;
-    }
-    query_ms.push_back(
-        std::chrono::duration<double, std::milli>(Clock::now() - started).count());
-    query_points = result.value();
-  }
-  const auto expected_query_points =
-      static_cast<std::uint64_t>(options.query_ids) * options.points_per_id;
-  if (query_points != expected_query_points) {
-    std::cerr << "query expected " << expected_query_points << " points, got "
-              << query_points << '\n';
-    return 2;
-  }
-
+  const auto first=static_cast<std::int64_t>(minimum_count+1-options.points_per_id);
+  scatter::Measurement scan(first,options.points_per_id,options.query_repeats,
+                            options.wide || options.course,options.query_ids);
+  if(!scan.Run(*db))return 2;
   const auto metrics = db->GetMetrics();
   db.reset();
   const auto reopen_started = Clock::now();
@@ -455,11 +419,7 @@ int main(int argc, char** argv) {
     std::cerr << "reopen failed: " << reopened.error().message << '\n';
     return 2;
   }
-  const auto recovered = QueryRange(*reopened.value(), query_ids, query_start, query_end);
-  if (!recovered || recovered.value() != expected_query_points) {
-    std::cerr << "recovery query failed\n";
-    return 2;
-  }
+  if(!scan.Verify(*reopened.value())){std::cerr<<"recovery query failed\n";return 2;}
   reopened.value().reset();
   ::getrusage(RUSAGE_SELF, &after);
   ::flock(lease, LOCK_UN);
@@ -468,7 +428,7 @@ int main(int argc, char** argv) {
   const auto initial_total_seconds = initial.value().seconds + initial_flush_seconds;
   const auto append_total_seconds = appended.value().seconds + final_flush_seconds;
   std::cout << std::fixed << std::setprecision(4)
-            << "{\"benchmark\":\"course-1203\",\"processes\":4"
+            << "{\"benchmark\":\"" << (options.wide?"medium-scatter":"course-1203") << "\",\"processes\":4"
             << ",\"engine_owners\":1,\"atomic_unit\":\"barrier_write_batch\""
             << ",\"series\":" << options.series
             << ",\"producer_batch_points\":" << options.batch
@@ -487,13 +447,9 @@ int main(int argc, char** argv) {
             << ",\"append_total_seconds\":" << append_total_seconds
             << ",\"append_points_per_second\":"
             << (append_total_seconds == 0 ? 0 : appended.value().points / append_total_seconds)
-            << ",\"query_ids\":" << options.query_ids
-            << ",\"points_per_id\":" << options.points_per_id
-            << ",\"query_points\":" << query_points
-            << ",\"query_repeats\":" << options.query_repeats
-            << ",\"query_p50_ms\":" << Percentile(query_ms, 0.50)
-            << ",\"query_p95_ms\":" << Percentile(query_ms, 0.95)
-            << ",\"query_p99_ms\":" << Percentile(query_ms, 0.99)
+            << ',';
+  scan.Print();
+  std::cout
             << ",\"recovery_open_ms\":" << reopen_ms
             << ",\"peak_rss_kib\":" << after.ru_maxrss
             << ",\"disk_bytes\":" << DiskBytes(options.root)

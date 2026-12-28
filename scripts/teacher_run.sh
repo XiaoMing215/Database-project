@@ -13,8 +13,13 @@ echo "$run"
 args=()
 if [[ $suite != all ]]; then args=(--suites "$suite"); fi
 git -C "$B" rev-parse HEAD > "$run/teacher.rev"
-git rev-parse HEAD > "$run/engine.rev"
-git status --short > "$run/engine.status"
+if [[ -e .git ]]; then
+  git rev-parse HEAD > "$run/engine.rev"
+  git status --short > "$run/engine.status"
+else
+  cat SOURCE.sha256 > "$run/engine.status"
+  sha256sum SOURCE.sha256 > "$run/engine.rev"
+fi
 sha256sum "$W" > "$run/worker.sha256"
 rc=0
 python3 -B "$B/run_benchmark.py" --worker "$W" --profile "$profile" "${args[@]}" \

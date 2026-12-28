@@ -52,3 +52,6 @@ core.*
 *~
 .DS_Store
 Thumbs.db
+
+/reports/
+/benchmark-data/

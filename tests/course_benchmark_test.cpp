@@ -58,6 +58,9 @@ int main(int argc, char** argv) {
   CHECK(text.find("\"append_records\":40000") != std::string::npos);
   CHECK(text.find("\"query_points\":500") != std::string::npos);
   CHECK(text.find("\"correctness\":true") != std::string::npos);
+  CHECK(text.find("\"scan_wall_ms\":") != std::string::npos);
+  CHECK(text.find("\"scan_samples_ms\":[") != std::string::npos);
+  CHECK(text.find("\"query_start\":751,\"query_end\":801") != std::string::npos);
 
   fs::remove_all(root);
   fs::remove(root.string() + ".coordinator.lock");

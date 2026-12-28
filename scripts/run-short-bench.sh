@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
-# 轻量可复现 benchmark：用于敏捷开发中的前后对比。
-# 同一 4 进程原子协议、稀疏 10000 序列负载，规模 40M 点（约 5-6 分钟/次），
-# 足以触发多次刷盘与有界合并（每分片 window-0 约 80MB > 32MiB 合并上限），
-# 同时让峰值 RSS / 吞吐 / 恢复耗时 / 写放大指标保持代表性。
-#
-# 用法: run-short-bench.sh <binary> <output-dir> [repeats] [points]
+# 4000 万点固定档。正式归档请用 python3 scripts/benchmark.py medium。
 set -euo pipefail
 
 BINARY="${1:?usage: run-short-bench.sh <binary> <output-dir> [repeats] [points]}"
 OUT="${2:?output dir required}"
 REPEATS="${3:-3}"
-POINTS="${4:-40000000}"
-SERIES=10000
-BATCH=5000
-
+[[ $# -le 4 && "$REPEATS" =~ ^[1-9][0-9]*$ && "${4:-40000000}" == 40000000 ]] || exit 2
+POINTS=40000000
 mkdir -p "$OUT"
 if compgen -G "$OUT/run-*.json" >/dev/null; then
   echo "output dir already has run-*.json; refusing to overwrite" >&2
@@ -23,10 +16,13 @@ fi
 for i in $(seq 1 "$REPEATS"); do
   ROOT="$OUT/run-$i-db"
   JSON="$OUT/run-$i.json"
-  [ -e "$ROOT" ] && rm -rf "$ROOT"
+  for path in "$ROOT" "$JSON" "$OUT/run-$i.progress" "$ROOT.coordinator.lock"; do
+    if [[ -e "$path" || -L "$path" ]]; then
+      echo "refusing existing path: $path" >&2; exit 2
+    fi
+  done
   echo "== run $i/$REPEATS (points=$POINTS) =="
-  taskset -c 0-3 "$BINARY" --root "$ROOT" --series "$SERIES" --batch "$BATCH" \
-    --initial-records "$POINTS" 2>"$OUT/run-$i.progress" >"$JSON"
+  taskset -c 0-3 "$BINARY" --root "$ROOT" --medium 2>"$OUT/run-$i.progress" >"$JSON"
   SEGS=$(find "$ROOT" -name '*.tsm' | wc -l)
   echo "run $i done: segments=$SEGS json=$JSON"
 done
@@ -43,6 +39,8 @@ for f in sorted(glob.glob(out + "/run-*.json")):
           "pts_s=%.0f" % d["initial_points_per_second"],
           "reopen_ms=%.0f" % d["recovery_open_ms"],
           "flush_compact_s=%.2f" % d["initial_flush_compact_seconds"],
+          "scan_p50_ms=%.3f" % d["query_p50_ms"],
+          "scan_wall_ms=%.3f" % d["scan_wall_ms"],
           "disk_bytes=%d" % d["disk_bytes"])
 def med(k):
     return statistics.median([r[k] for r in rows])

@@ -39,9 +39,11 @@ if [[ "$mode" == smoke ]]; then
 else
   batches=5000; import_batch=5000; series=10000; window=1000; flush_every=200; mixed_seconds=3600; expire_interval=600
 fi
+extra=(--warmup 2)
+if [[ "$mode" == full ]]; then extra=(--warmup 0 --scatter-import); fi
 echo "import: $mode, cpus=$cpus" >&2
 taskset -c "$cpus" "$bench" --root "$output/import" --mode write --writers 4 \
-  --series "$series" --batch "$import_batch" --batches "$batches" --warmup 2 \
+  --series "$series" --batch "$import_batch" --batches "$batches" "${extra[@]}" \
   --repeats 1 --flush-every-batches "$flush_every" --window-ms "$window" \
   > "$output/import.jsonl"
 echo "mixed: 4 writers, 16 readers, ${mixed_seconds}s" >&2
@@ -74,7 +76,11 @@ checks={'import_correct':imported['correctness'], 'mixed_correct':mixed['correct
         'expire_during_mixed':mixed['expiration_count']>0,
         'faults_50_plus':len(faults)>=50 and all(x['passed'] for x in faults)}
 if mode=='full':
-    checks.update(import_points=imported['points']>=100_000_000,
+    scan=imported['scatter']
+    checks.update(import_points=imported['points']==100_000_000,
+                  scatter_scan=scan['query_points']==10_000_000 and scan['query_ids']==100
+                    and scan['points_per_id']==100_000 and len(scan['scan_samples_ms'])==3,
+                  scatter_aggregates=len(scan['aggregates'])==5,
                   import_within_60min=imported['seconds']<=3600,
                   mixed_60min=mixed['seconds']>=3600,
                   flush_during_mixed=mixed['maintenance_flushes']>0,

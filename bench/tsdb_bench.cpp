@@ -1,7 +1,9 @@
 #include "workloads.h"
+#include "scatter.h"
 #include "query.h"
 #include "segment_index.h"
 #include <tsdb/config.h>
+#include "verify_ranges.h"
 #include <tsdb/engine.h>
 #include <algorithm>
 #include <atomic>
@@ -41,10 +43,11 @@ struct Options {
   std::size_t course_query_ids=100,course_points_per_id=100000;
   std::size_t course_processes=4,course_run_seconds=7200;
   bool course_plan=false;
-  bool existing=false;
+  bool existing=false,scatter_import=false;
 };
 struct Samples {std::vector<double> write_ms,read_ms,query_open_ms,query_consume_ms,next_ms;
-  std::uint64_t points=0,queries=0;};
+  std::uint64_t points=0,queries=0,returned=0;
+  Clock::time_point read_begin{},read_end{},write_begin{},write_end{};};
 static double Seconds(Clock::time_point a,Clock::time_point b){return std::chrono::duration<double>(b-a).count();}
 static double Percentile(std::vector<double> samples,double p){
   if(samples.empty())return 0;
@@ -67,7 +70,7 @@ static void Usage(){std::cout<<
   "[--query-series N] [--query-end N] [--warmup N] [--repeats N] "
   "[--query-concurrency N] "
   "[--window-ms N] [--duration-seconds N] [--flush-every-batches N] "
-  "[--expire-interval-seconds N] [--existing] [--course-plan]\n"
+  "[--expire-interval-seconds N] [--existing] [--scatter-import] [--course-plan]\n"
   "Course plan fields: --initial-records N --append-records N "
   "[--course-query-ids N] [--course-points-per-id N] "
   "[--course-processes N] [--course-run-seconds N].\n"
@@ -76,6 +79,7 @@ static void Usage(){std::cout<<
 }
 static bool Parse(int argc,char** argv,Options& o){
   for(int i=1;i<argc;++i){std::string key=argv[i];if(key=="--help"){Usage();std::exit(0);}
+    if(key=="--scatter-import"){o.scatter_import=true;continue;}
     if(key=="--existing"){o.existing=true;continue;}
     if(key=="--course-plan"){o.course_plan=true;continue;}
     if(i+1==argc)return false;
@@ -112,6 +116,9 @@ static bool Parse(int argc,char** argv,Options& o){
     o.course_processes==4 && o.course_run_seconds==7200 &&
     o.initial_records==800'000'000 && o.append_records==400'000'000 &&
     o.course_query_ids==100 && o.course_points_per_id==100'000;
+  if(o.scatter_import && (o.mode!="write" || o.writers!=4 || o.series!=10000 ||
+      o.batches!=5000 || o.batch!=5000 || o.warmup!=0 || o.duration_seconds ||
+      o.existing || o.course_plan || o.distribution!="uniform"))return false;
   if (o.course_plan) return !o.root.empty() && course_fields_valid;
   return !o.root.empty()&&o.writers>0&&o.writers<=4&&o.series>=o.writers&&
     o.series<=100000&&o.readers<=16&&o.batch>0&&o.batch<=5000&&o.batches>0&&
@@ -194,17 +201,19 @@ static bool Verify(Engine& db,const std::vector<Workload>& workloads,std::int64_
       ids.insert(generator.SeriesAt(local));
     }
   }
-  auto scan=db.Scan(ids,0,INT64_MAX);if(!scan)return false;
   std::size_t seen=0;std::int64_t previous_time=std::numeric_limits<std::int64_t>::min();
   SeriesId previous_id=0;
-  for(;;){auto next=scan.value()->Next();if(!next)return false;if(!next.value())break;
-    const auto& point=*next.value();if(point.timestamp<previous_time||
+  bool ok=CheckAll(db,ids,[&](const DataPoint& point){
+    if(point.timestamp<previous_time||
         (point.timestamp==previous_time&&point.series_id<=previous_id)||point.value!=point.timestamp)return false;
     previous_time=point.timestamp;previous_id=point.series_id;++seen;
-  }
-  scan.value()->Close();return seen==total;
+    return true;
+  });
+  if(!ok)return false;
+  return seen==total;
 }
 static int Run(const Options& o,std::size_t repetition){
+  const auto run_begin=Clock::now();
   auto path=o.existing?o.root:o.root/("rep-"+std::to_string(repetition));
   if(!o.existing&&fs::exists(path)){std::cerr<<"refusing existing database: "<<path<<'\n';return 2;}
   if(o.existing&&!fs::exists(path/"META")){std::cerr<<"existing database missing\n";return 2;}
@@ -220,16 +229,14 @@ static int Run(const Options& o,std::size_t repetition){
     std::vector<std::vector<std::uint64_t>> counts;
     for(const auto& generator:generators)counts.emplace_back(generator.LocalSeries(),0);
     std::set<SeriesId> ids;for(SeriesId id=1;id<=o.series;++id)ids.insert(id);
-    auto scan=db->Scan(ids,0,INT64_MAX);if(!scan){std::cerr<<"cannot inspect existing database\n";return 2;}
-    for(;;){auto next=scan.value()->Next();if(!next){std::cerr<<"existing scan failed\n";return 2;}
-      if(!next.value())break;
-      auto point=*next.value();auto writer=(point.series_id-1)%o.writers;
+    if(!CheckAll(*db,ids,[&](const DataPoint& point){
+      auto writer=(point.series_id-1)%o.writers;
       auto local=(point.series_id-1)/o.writers;
       if(point.series_id==0||point.series_id>o.series||point.timestamp<0||
-          local>=counts[writer].size()){std::cerr<<"existing series outside workload\n";return 2;}
+          local>=counts[writer].size()){std::cerr<<"existing series outside workload\n";return false;}
       counts[writer][local]=std::max(counts[writer][local],static_cast<std::uint64_t>(point.timestamp));
-    }
-    scan.value()->Close();
+      return true;
+    }))return 2;
     for(std::size_t writer=0;writer<o.writers;++writer)generators[writer].RestoreCounts(std::move(counts[writer]));
   }
   auto warmup_begin=Clock::now();
@@ -245,11 +252,24 @@ static int Run(const Options& o,std::size_t repetition){
   auto deadline=Clock::time_point::max();
   auto write_worker=[&](std::size_t writer){
     auto& generator=generators[writer];Samples local;
+    std::vector<std::uint64_t> counts;
+    if(o.scatter_import)counts.resize(generator.LocalSeries());
     while(!go.load(std::memory_order_acquire))std::this_thread::yield();
     for(std::size_t batch=0;o.duration_seconds?Clock::now()<deadline:batch<o.batches;++batch){
-      auto points=generator.Next(o.batch);auto begin=Clock::now();auto result=db->WriteBatch(points);
+      std::vector<DataPoint> points;
+      if(o.scatter_import){
+        points.reserve(o.batch);
+        for(std::size_t i=0;i<o.batch;++i){
+          auto p=scatter::Point(writer,batch*o.batch+i,10);
+          ++counts[(p.series_id-1)/4];
+          points.push_back(p);
+        }
+      }else points=generator.Next(o.batch);
+      auto begin=Clock::now();auto result=db->WriteBatch(points);
       auto end=Clock::now();
       if(!result){std::lock_guard lock(error_mutex);error=result.error().message;break;}
+      if(local.write_ms.empty()) local.write_begin=begin;
+      local.write_end=end;
       local.write_ms.push_back(Seconds(begin,end)*1000);local.points+=points.size();
       auto completed=++completed_batches;
       if(o.mode=="flush"){
@@ -262,8 +282,14 @@ static int Run(const Options& o,std::size_t repetition){
         ++maintenance_flushes;
       }
     }
+    if(o.scatter_import)generator.RestoreCounts(std::move(counts));
     ++writers_finished;
     std::lock_guard lock(samples_mutex);samples.points+=local.points;
+    if(!local.write_ms.empty()){
+      if(samples.write_ms.empty()||local.write_begin<samples.write_begin)
+        samples.write_begin=local.write_begin;
+      samples.write_end=std::max(samples.write_end,local.write_end);
+    }
     samples.write_ms.insert(samples.write_ms.end(),local.write_ms.begin(),local.write_ms.end());
   };
   auto read_worker=[&](std::size_t reader){Samples local;
@@ -285,11 +311,21 @@ static int Run(const Options& o,std::size_t repetition){
         previous=next.value()->timestamp;
       }
       auto consumed_at=Clock::now();result.value()->Close();
+      if(!local.queries)local.read_begin=begin;
+      local.read_end=consumed_at;
+      local.returned+=next_seen;
       local.query_open_ms.push_back(Seconds(begin,opened_at)*1000);
       local.query_consume_ms.push_back(Seconds(opened_at,consumed_at)*1000);
       local.read_ms.push_back(Seconds(begin,consumed_at)*1000);++local.queries;
     }
-    std::lock_guard lock(samples_mutex);samples.queries+=local.queries;
+    std::lock_guard lock(samples_mutex);
+    if(local.queries){
+      if(!samples.queries||local.read_begin<samples.read_begin)
+        samples.read_begin=local.read_begin;
+      samples.read_end=std::max(samples.read_end,local.read_end);
+    }
+    samples.returned+=local.returned;
+    samples.queries+=local.queries;
     samples.read_ms.insert(samples.read_ms.end(),local.read_ms.begin(),local.read_ms.end());
     samples.query_open_ms.insert(samples.query_open_ms.end(),local.query_open_ms.begin(),local.query_open_ms.end());
     samples.query_consume_ms.insert(samples.query_consume_ms.end(),local.query_consume_ms.begin(),local.query_consume_ms.end());
@@ -371,6 +407,8 @@ static int Run(const Options& o,std::size_t repetition){
   auto stats_hits=internal::BlockStatsHits()-stats_before;
   auto final_cutoff=cutoff.load();
   auto metrics=db->GetMetrics();
+  scatter::Measurement scatter_scan(1);
+  if(o.scatter_import && !scatter_scan.Run(*db))return 2;
   auto verify_begin=Clock::now();
   if(!Verify(*db,generators,final_cutoff)){std::cerr<<"correctness check failed\n";return 2;}
   auto correctness_seconds=Seconds(verify_begin,Clock::now());
@@ -381,6 +419,8 @@ static int Run(const Options& o,std::size_t repetition){
   auto recovery_verify_begin=Clock::now();
   if(!Verify(*recovered.value(),generators,final_cutoff)){
     std::cerr<<"recovery check failed\n";return 2;}
+  if(o.scatter_import && !scatter_scan.Verify(*recovered.value()))return 2;
+  if(o.scatter_import)getrusage(RUSAGE_SELF,&after);
   auto recovery_verify_ms=Seconds(recovery_verify_begin,Clock::now())*1000;
   auto recovery_ms=recovery_open_ms+recovery_verify_ms;
   auto elapsed=Seconds(start,stop);
@@ -399,7 +439,7 @@ static int Run(const Options& o,std::size_t repetition){
     for(std::size_t i=0;i<values.size();++i){if(i)result+=',';result+=std::to_string(values[i]);}
     return result+"]";};
   std::cout<<std::fixed<<std::setprecision(4)
-    <<"{\"mode\":"<<Json(o.mode)<<",\"distribution\":"<<Json(o.distribution)
+    <<"{\"mode\":"<<Json(o.mode)<<",\"distribution\":"<<Json(o.scatter_import?"scatter":o.distribution)
     <<",\"seed\":"<<o.seed+repetition<<",\"repetition\":"<<repetition
     <<",\"root\":"<<Json(path.string())<<",\"machine\":"<<Json(machine.nodename)
     <<",\"release\":"<<Json(machine.release)
@@ -426,6 +466,10 @@ static int Run(const Options& o,std::size_t repetition){
     <<",\"expire_cutoff\":"<<final_cutoff
     <<",\"visible_points\":"<<ExpectedVisible(generators,final_cutoff)
     <<",\"existing\":"<<(o.existing?"true":"false")
+    <<",\"round_seconds\":"<<Seconds(run_begin,Clock::now())
+    <<",\"query_returned_points\":"<<samples.returned
+    <<",\"scan_wall_ms\":"<<Seconds(samples.read_begin,samples.read_end)*1000
+    <<",\"write_span_ms\":"<<Seconds(samples.write_begin,samples.write_end)*1000
     <<",\"seconds\":"<<elapsed<<",\"points\":"<<samples.points
     <<",\"points_per_second\":"<<(elapsed>0?samples.points/elapsed:0)
     <<",\"batches_per_second\":"<<(elapsed>0?samples.write_ms.size()/elapsed:0)
@@ -507,7 +551,13 @@ static int Run(const Options& o,std::size_t repetition){
     <<",\"flush_operations\":"<<metrics.flush_operations-stage_metrics_before.flush_operations
     <<",\"compaction_operations\":"<<metrics.compaction_operations-stage_metrics_before.compaction_operations
     <<",\"logical_cpus\":"<<std::thread::hardware_concurrency()
-    <<",\"source_revision\":\"untracked\""
+    <<",\"source_revision\":\"untracked\"";
+  if(o.scatter_import){
+    std::cout<<",\"scatter\":{";
+    scatter_scan.Print();
+    std::cout<<'}';
+  }
+  std::cout
     <<",\"correctness\":true}"<<'\n';
   std::cerr<<o.mode<<" rep="<<repetition<<" points/s="<<(elapsed>0?samples.points/elapsed:0)
            <<" q/s="<<(elapsed>0?samples.queries/elapsed:0)<<" recovery_ms="<<recovery_ms<<'\n';
