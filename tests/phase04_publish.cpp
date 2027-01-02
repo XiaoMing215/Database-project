@@ -37,6 +37,34 @@ int main(){
     auto db=Engine::Open(path,Config{8,10});CHECK(db);
     CHECK(db.value()->Flush().value()==1);db.value().reset();CheckPoints(path);
   }
+  // Force five parts for one series in one window. A crash after the first
+  // part must replay all nine points exactly once, including the tail.
+  Config tiny{8,10};
+  tiny.maintenance_point_bytes=2*sizeof(DataPoint);
+  tiny.compaction_trigger_segments=16;
+  for(const char* event:{"after_segment_part","after_manifest","after_checkpoint"}){
+    auto path=root/(std::string("parts-")+event);
+    pid_t child=fork();CHECK(child>=0);
+    if(child==0){
+      auto db=Engine::Open(path,tiny);if(!db)::_exit(91);
+      std::vector<DataPoint> data;
+      for(int i=0;i<9;++i)data.push_back({42,i,double(i)});
+      if(!db.value()->WriteBatch(data))::_exit(92);
+      setenv("TSDB_CRASH_AT",event,1);db.value()->Flush();::_exit(93);
+    }
+    int status=0;CHECK(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==77);
+    auto db=Engine::Open(path,tiny);CHECK(db);
+    CHECK(db.value()->Flush().value()==1);db.value().reset();
+    auto cp=internal::ReadCheckpoint(path,8);CHECK(cp);
+    auto parts=internal::ReadManifest(path,cp.value().generation);CHECK(parts&&parts.value().size()==5);
+    auto read=Engine::Open(path,Config{8,10});CHECK(read);
+    auto cursor=read.value()->Scan({42},0,10);CHECK(cursor);
+    for(int i=0;i<9;++i){
+      auto p=cursor.value()->Next();
+      CHECK(p&&p.value()&&p.value()->timestamp==i&&p.value()->value==double(i));
+    }
+    auto end=cursor.value()->Next();CHECK(end&&!end.value());
+  }
   auto concurrent=Engine::Open(normal,Config{8,10});CHECK(concurrent);
   std::thread writer([&]{for(int t=1;t<=100;++t)CHECK(concurrent.value()->Put({100,t,static_cast<double>(t)}));});
   CHECK(concurrent.value()->Flush());writer.join();concurrent.value().reset();

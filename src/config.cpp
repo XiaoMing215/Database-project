@@ -32,6 +32,9 @@ Result<Config> ValidateConfig(Config config) {
   if (config.compaction_trigger_segments < 2) {
     return Result<Config>::Failure(ErrorCode::InvalidArgument, "invalid compaction trigger");
   }
+  if (config.maintenance_point_bytes < sizeof(DataPoint)) {
+    return Result<Config>::Failure(ErrorCode::InvalidArgument,"maintenance buffer must hold one point");
+  }
   if (config.compaction_max_input_bytes == 0) {
     return Result<Config>::Failure(ErrorCode::InvalidArgument, "invalid compaction input limit");
   }

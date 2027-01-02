@@ -1,5 +1,4 @@
 #pragma once
-#include <optional>
 #include <vector>
 #include "segment.h"
 
@@ -14,6 +13,7 @@ struct CompactionTask {
 std::vector<CompactionTask> PlanCompactions(const std::filesystem::path& root,
                                             const std::vector<SegmentInfo>& segments,
                                             std::int64_t cutoff,Config config);
-Result<std::optional<SegmentInfo>> RunCompaction(const std::filesystem::path& root,
-    Config config,const CompactionTask& task,CommitVersion generation);
+Result<std::vector<SegmentInfo>> RunCompaction(const std::filesystem::path& root,
+    Config config,const CompactionTask& task,CommitVersion generation,
+    std::uint64_t input_bytes);
 } // namespace tsdb::internal

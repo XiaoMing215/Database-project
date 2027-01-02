@@ -29,7 +29,7 @@ int main(){
   for(const auto& task:planned)for(const auto& input:task.inputs)
     CHECK(input.shard==task.shard&&input.window==task.window);
   internal::CompactionTask invalid{0,0,{sample[0],sample[2]},0,false};
-  auto invalid_result=internal::RunCompaction("/tmp",config,invalid,3);
+  auto invalid_result=internal::RunCompaction("/tmp",config,invalid,3,0);
   CHECK(!invalid_result&&invalid_result.error().code==ErrorCode::InvalidArgument);
 
   auto root=fs::temp_directory_path()/("tsdb-phase07-compact-"+std::to_string(getpid()));

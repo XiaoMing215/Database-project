@@ -58,29 +58,28 @@ std::vector<CompactionTask> PlanCompactions(const std::filesystem::path& root,
   }
   return tasks;
 }
-Result<std::optional<SegmentInfo>> RunCompaction(const std::filesystem::path& root,
-    Config config,const CompactionTask& task,CommitVersion generation){
+Result<std::vector<SegmentInfo>> RunCompaction(const std::filesystem::path& root,
+    Config config,const CompactionTask& task,CommitVersion generation,
+    std::uint64_t input_bytes){
+  using Output=Result<std::vector<SegmentInfo>>;
   if(task.inputs.empty()||task.shard>=config.shard_count)
-    return Result<std::optional<SegmentInfo>>::Failure(ErrorCode::InvalidArgument,"invalid compaction task");
+    return Output::Failure(ErrorCode::InvalidArgument,"invalid compaction task");
   for(const auto& info:task.inputs)if(info.shard!=task.shard||info.window!=task.window)
-    return Result<std::optional<SegmentInfo>>::Failure(ErrorCode::InvalidArgument,"cross-window compaction");
-  std::vector<DataPoint> points;
-  for(const auto& info:task.inputs){
-    if(task.full_expire)continue;
-    // Append directly via ScanSegment to avoid materializing each input segment
-    // twice (ReadSegment returns a full vector, then a copy into `points`).
-    auto scanned=ScanSegment(root,info,[&](const DataPoint& point){
-      if(point.timestamp>=task.cutoff)points.push_back(point);
-      return true;
-    });
-    if(!scanned)return Result<std::optional<SegmentInfo>>::Failure(
-        scanned.error().code,scanned.error().message);
-  }
+    return Output::Failure(ErrorCode::InvalidArgument,"cross-window compaction");
   CrashAt("before_compaction_output");
-  if(points.empty())return Result<std::optional<SegmentInfo>>::Success(std::nullopt);
-  auto written=WriteSegment(root,config,task.shard,task.window,generation,std::move(points));
-  if(!written)return Result<std::optional<SegmentInfo>>::Failure(written.error().code,written.error().message);
-  CrashAt("after_compaction_output");
-  return Result<std::optional<SegmentInfo>>::Success(written.value());
+  if(task.full_expire)return Output::Success({});
+  // A v1 file stores at least 16 bytes per point. The writer caps this
+  // reservation even when the cutoff requires rewriting a whole window.
+  SegmentWriter writer(root,config,task.shard,task.window,generation,input_bytes/16);
+  for(const auto& info:task.inputs){
+    auto scanned=ScanSegment(root,info,[&](const DataPoint& point){
+      return point.timestamp<task.cutoff||writer.Append(point);
+    });
+    if(writer.error())return writer.Finish();
+    if(!scanned)return Output::Failure(scanned.error().code,scanned.error().message);
+  }
+  auto written=writer.Finish();
+  if(written&&!written.value().empty())CrashAt("after_compaction_output");
+  return written;
 }
 } // namespace tsdb::internal

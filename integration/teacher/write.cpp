@@ -20,7 +20,10 @@ tsdb::Result<tsdb::CommitVersion> Adapter::WriteBatch(tsdb::DataPointSpan points
         tsdb::ErrorCode::kInternalError, "writes stopped after uncertain persistence outcome");
     const auto max_points_before_copy =
         engine->config().memtable_hard_bytes / sizeof(gp7_native::DataPoint);
-    if (points.size() > max_points_before_copy) {
+    // AcquireFor also returns nullopt on permanent oversize. Only retry
+    // temporary contention, otherwise a request can spin until Close().
+    if (points.size() > max_points_before_copy ||
+        points.size() > write_budget_.limit_bytes() / sizeof(tsdb::DataPoint)) {
       return tsdb::Result<tsdb::CommitVersion>::Error(
           tsdb::ErrorCode::kResourceExhausted,
           "复制前拒绝超预算批次");

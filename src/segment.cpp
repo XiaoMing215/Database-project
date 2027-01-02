@@ -8,6 +8,8 @@
 #include <map>
 #include <tuple>
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
 #include <unistd.h>
 
 namespace tsdb::internal {
@@ -39,7 +41,7 @@ std::int64_t WindowId(std::int64_t t,std::int64_t size) noexcept {
   auto q=t/size;return (t<0&&t%size!=0)?q-1:q;
 }
 Result<SegmentInfo> WriteSegment(const std::filesystem::path& root,Config config,
-    std::uint32_t shard,std::int64_t window,CommitVersion generation,std::vector<DataPoint> points) {
+    std::uint32_t shard,std::int64_t window,CommitVersion generation,std::vector<DataPoint> points,std::size_t part) {
   if(config.window_ms<=0||shard>=config.shard_count||points.empty())
     return Result<SegmentInfo>::Failure(ErrorCode::InvalidArgument,"invalid Segment arguments");
   for(const auto& p:points)if(ShardForSeries(p.series_id,config)!=shard||WindowId(p.timestamp,config.window_ms)!=window)
@@ -52,12 +54,23 @@ Result<SegmentInfo> WriteSegment(const std::filesystem::path& root,Config config
   auto min_timestamp=std::min_element(points.begin(),points.end(),[](const auto& a,const auto& b){
     return a.timestamp<b.timestamp;})->timestamp;
   Bytes b;
+  // Reserve the payload and metadata in one allocation, avoiding a second
+  // payload-sized allocation when the encoder appends the indexes.
+  std::size_t series_count=0,block_count=0;
+  for(std::size_t i=0;i<points.size();){
+    const auto start=i++;
+    while(i<points.size()&&points[i].series_id==points[start].series_id)++i;
+    ++series_count;
+    block_count+=(i-start+255)/256;
+  }
+  b.reserve(96+16*points.size()+24*series_count+64*block_count);
   Add(b,UINT64_C(0x31534d5354444254),8); // TB DTSMS1, format v1
   Add(b,1,4);Add(b,shard,4);Add(b,std::bit_cast<std::uint64_t>(window),8);
   Add(b,generation,8);Add(b,points.size(),8);
   auto directory_offset_slot=b.size();Add(b,0,8);auto index_offset_slot=b.size();Add(b,0,8);
   struct Index{std::uint64_t id,offset,count;std::int64_t first,last;double sum,min,max;};
   std::vector<Index> indexes;
+  indexes.reserve(block_count);
   for(std::size_t i=0;i<points.size();) {
     std::size_t j=i+1;while(j<points.size()&&points[j].series_id==points[i].series_id&&j-i<256)++j;
     Index index{points[i].series_id,b.size(),j-i,points[i].timestamp,points[j-1].timestamp,0,
@@ -85,7 +98,7 @@ Result<SegmentInfo> WriteSegment(const std::filesystem::path& root,Config config
   for(unsigned i=0;i<8;++i){b[directory_offset_slot+i]=directory_offset>>(8*i);b[index_offset_slot+i]=index_offset>>(8*i);}
   Add(b,directory_offset,8);Add(b,index_offset,8);Add(b,Hash(b.data(),b.size()),8);
   auto relative=std::filesystem::path("shard-"+std::to_string(shard))/
-      ("window-"+std::to_string(window))/("segment-"+std::to_string(generation)+"-0.tsm");
+      ("window-"+std::to_string(window))/("segment-"+std::to_string(generation)+"-"+std::to_string(part)+".tsm");
   auto path=root/relative;std::error_code ec;
   std::filesystem::create_directories(path.parent_path(),ec);
   if(ec)return Result<SegmentInfo>::Failure(ErrorCode::PersistenceError,ec.message());
@@ -99,6 +112,31 @@ Result<SegmentInfo> WriteSegment(const std::filesystem::path& root,Config config
   }
   return Result<SegmentInfo>::Success({relative,shard,window,generation,min_timestamp});
 }
+SegmentWriter::SegmentWriter(const std::filesystem::path& root, Config config,
+    std::uint32_t shard, std::int64_t window, CommitVersion generation,
+    std::uint64_t point_hint)
+    : root_(root), config_(config), shard_(shard), window_(window), generation_(generation),
+      limit_(config.maintenance_point_bytes / sizeof(DataPoint)),
+      reserve_(std::min<std::uint64_t>(limit_, point_hint)) {}
+
+bool SegmentWriter::Emit() {
+  auto result=WriteSegment(root_,config_,shard_,window_,generation_,
+                           std::move(points_),parts_.size());
+  if(!result){error_=result.error();return false;}
+  parts_.push_back(std::move(result.value()));
+  const char* event=std::getenv("TSDB_CRASH_AT");
+  if(event&&std::string_view(event)=="after_segment_part")::_exit(77);
+  points_.clear();
+  return true;
+}
+
+Result<std::vector<SegmentInfo>> SegmentWriter::Finish() {
+  using Output=Result<std::vector<SegmentInfo>>;
+  if(!error_&&!points_.empty())Emit();
+  if(error_)return Output::Failure(error_->code,error_->message);
+  return Output::Success(std::move(parts_));
+}
+
 Result<SegmentSummary> ScanSegment(const std::filesystem::path& root,const SegmentInfo& info,
     const std::function<bool(const DataPoint&)>& visit) {
   auto corrupt=[] {return Result<SegmentSummary>::Failure(ErrorCode::CorruptLog,"invalid Segment");};

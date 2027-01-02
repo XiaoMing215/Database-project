@@ -65,13 +65,18 @@ inline gp7_native::Config make_config(const tsdb::EngineOptions& options) {
   gp7_native::Config config;
   config.shard_worker_threads = std::min<std::uint32_t>(4, options.cpu_limit_cores);
   const auto budget = options.memory_limit_bytes;
-  config.write_inflight_bytes = std::min<std::uint64_t>(64ULL * 1024 * 1024, budget / 8);
-  config.memtable_soft_bytes = std::max<std::uint64_t>(1ULL * 1024 * 1024, budget / 3);
-  config.memtable_hard_bytes = std::max<std::uint64_t>(2ULL * 1024 * 1024,
-                                                        budget / 2);
-  config.query_source_bytes = std::max<std::uint64_t>(256ULL * 1024, budget / 16);
-  config.query_total_source_bytes = std::max<std::uint64_t>(config.query_source_bytes,
-                                                              budget / 4);
+  // Partition the caller's budget. At 512 MiB the two independent write
+  // copies each get 64 MiB, active blocks get 128, query references 32,
+  // maintenance points 24. Leave room for the cache, log and file encoders,
+  // pinned blocks and allocator overhead. These are not process RSS limits.
+  constexpr std::uint64_t MiB = 1024 * 1024;
+  config.write_inflight_bytes = std::min(64 * MiB, budget / 8);
+  config.memtable_soft_bytes = std::min(64 * MiB, budget / 8);
+  config.memtable_hard_bytes = std::min(128 * MiB, budget / 4);
+  config.query_source_bytes = std::min(16 * MiB, budget / 32);
+  config.query_total_source_bytes = std::min(32 * MiB, budget / 16);
+  config.maintenance_point_bytes = std::min(24 * MiB, budget / 16);
+  config.compaction_max_input_bytes = std::min(16 * MiB, budget / 32);
   return config;
 }
 

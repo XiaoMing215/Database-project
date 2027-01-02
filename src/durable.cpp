@@ -1026,23 +1026,47 @@ Result<CommitVersion> Engine::DurableState::FlushImpl() {
       if(error){error.clear();size=0;}next.shard_offsets.push_back(size);
     }
   }
-  std::map<std::pair<std::uint32_t,std::int64_t>,std::vector<DataPoint>> groups;
-  for(const auto& view:snapshot)for(std::size_t i=0;i<view.size;++i){
-    const auto& point=(*view.blocks[i/internal::kMemBlockPoints])[i%internal::kMemBlockPoints].point;
-    groups[{ShardForSeries(point.series_id,config_),
-        internal::WindowId(point.timestamp,config_.window_ms)}].push_back(point);
+  // CaptureAll pins the blocks and their valid prefix. Timestamps within a
+  // series increase, so each window is a single contiguous range of indices.
+  struct Slice { const internal::SeriesView* view; std::size_t first,last; };
+  struct Group { std::vector<Slice> ranges; std::size_t count=0; };
+  std::map<std::pair<std::uint32_t,std::int64_t>,Group> groups;
+  auto at=[](const internal::SeriesView& view,std::size_t i)->const DataPoint& {
+    return (*view.blocks[i/internal::kMemBlockPoints])[i%internal::kMemBlockPoints].point;
+  };
+  for(const auto& view:snapshot){
+    const auto shard=ShardForSeries(view.id,config_);
+    for(std::size_t i=0;i<view.size;){
+      const auto first=i++;
+      const auto window=internal::WindowId(at(view,first).timestamp,config_.window_ms);
+      while(i<view.size&&internal::WindowId(at(view,i).timestamp,config_.window_ms)==window)++i;
+      auto& group=groups[{shard,window}];
+      group.ranges.push_back({&view,first,i});
+      group.count+=i-first;
+    }
   }
   std::vector<internal::SegmentInfo> files=segments_;
-  for(auto& [key,points]:groups) {
-    auto written=internal::WriteSegment(path_,config_,key.first,key.second,generation,std::move(points));
-    if(!written) return Result<CommitVersion>::Failure(written.error().code,written.error().message);
-    std::error_code size_error;
-    auto size=std::filesystem::file_size(path_/written.value().relative_path,size_error);
-    if(size_error)return IoError("cannot stat flushed Segment");
-    segment_bytes+=size;
-    files.push_back(written.value());
-    CrashAt("after_segment");
+  for(const auto& [key,group]:groups) {
+    internal::SegmentWriter writer(path_,config_,key.first,key.second,generation,group.count);
+    for(const auto& range:group.ranges){
+      for(auto i=range.first;i<range.last;++i){
+        if(!writer.Append(at(*range.view,i)))
+          return Result<CommitVersion>::Failure(writer.error()->code,writer.error()->message);
+      }
+    }
+    auto written=writer.Finish();
+    if(!written)return Result<CommitVersion>::Failure(written.error().code,written.error().message);
+    for(auto& part:written.value()){
+      std::error_code size_error;
+      auto size=std::filesystem::file_size(path_/part.relative_path,size_error);
+      if(size_error)return IoError("cannot stat flushed Segment");
+      segment_bytes+=size;
+      files.push_back(std::move(part));
+      CrashAt("after_segment");
+    }
   }
+  groups.clear();
+  snapshot.clear();
   CrashAt("before_manifest");
   auto published=internal::PublishManifest(path_,generation,files);
   if(!published) return published;
@@ -1202,6 +1226,7 @@ Result<CommitVersion> Engine::DurableState::CompactImpl() {
   std::set<std::filesystem::path> replaced;
   std::vector<internal::SegmentInfo> outputs;
   for(const auto& task:tasks){
+    const auto previous_bytes=read_bytes;
     for(const auto& input:task.inputs)replaced.insert(input.relative_path);
     if(!task.full_expire)for(const auto& input:task.inputs){
       std::error_code size_error;
@@ -1209,14 +1234,14 @@ Result<CommitVersion> Engine::DurableState::CompactImpl() {
       if(size_error)return IoError("cannot stat compaction input");
       read_bytes+=size;
     }
-    auto result=internal::RunCompaction(path_,config_,task,generation);
+    auto result=internal::RunCompaction(path_,config_,task,generation,read_bytes-previous_bytes);
     if(!result)return Result<CommitVersion>::Failure(result.error().code,result.error().message);
-    if(result.value()){
+    for(auto& part:result.value()){
       std::error_code size_error;
-      auto size=std::filesystem::file_size(path_/result.value()->relative_path,size_error);
+      auto size=std::filesystem::file_size(path_/part.relative_path,size_error);
       if(size_error)return IoError("cannot stat compaction output");
       written_bytes+=size;
-      outputs.push_back(*result.value());
+      outputs.push_back(std::move(part));
     }
   }
   std::vector<internal::SegmentInfo> files;
@@ -1224,10 +1249,14 @@ Result<CommitVersion> Engine::DurableState::CompactImpl() {
   files.insert(files.end(),outputs.begin(),outputs.end());
   if(next.highwater.empty()){
     std::map<SeriesId,std::int64_t> highs;
-    for(const auto& info:current){auto read=internal::ReadSegment(path_,info);
+    for(const auto& info:current){
+      auto read=internal::ScanSegment(path_,info,[&](const DataPoint& point){
+        auto found=highs.find(point.series_id);
+        if(found==highs.end()||found->second<point.timestamp)highs[point.series_id]=point.timestamp;
+        return true;
+      });
       if(!read)return Result<CommitVersion>::Failure(read.error().code,read.error().message);
-      for(const auto& point:read.value()){auto found=highs.find(point.series_id);
-        if(found==highs.end()||found->second<point.timestamp)highs[point.series_id]=point.timestamp;}}
+    }
     for(const auto& [id,time]:highs)next.highwater.emplace_back(id,time);
   }
   CrashAt("before_compaction_manifest");

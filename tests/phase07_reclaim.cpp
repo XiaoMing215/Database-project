@@ -55,12 +55,36 @@ int main(){
   CHECK(again.value()->Put({1,20,1}));
   again.value().reset();
 
-  for(const char* event:{"before_compaction_output","after_compaction_output",
+  Config tiny{8,10};tiny.maintenance_point_bytes=sizeof(DataPoint);
+  tiny.compaction_trigger_segments=16;
+  auto split=root/"split";CHECK(Seed(split));
+  {
+    auto engine=Engine::Open(split,tiny);CHECK(engine);
+    auto pinned=engine.value()->Scan({1},0,20);CHECK(pinned);
+    CHECK(engine.value()->ExpireBefore(2));CHECK(engine.value()->Compact());
+    CHECK(Count(pinned.value())==5);
+    auto split_cp=internal::ReadCheckpoint(split,8);CHECK(split_cp);
+    auto parts=internal::ReadManifest(split,split_cp.value().generation);
+    CHECK(parts&&parts.value().size()==3);
+    for(const auto& part:parts.value())if(part.window==0){
+      auto points=internal::ReadSegment(split,part);
+      CHECK(points&&points.value().size()==1&&points.value()[0].timestamp>=2);
+    }
+  }
+  {
+    auto engine=Engine::Open(split,Config{8,10});CHECK(engine);
+    auto kept=engine.value()->Scan({1},0,20);CHECK(kept);
+    for(int t:{3,7,11,13}){
+      auto p=kept.value()->Next();CHECK(p&&p.value()&&p.value()->timestamp==t);
+    }
+    CHECK(Count(kept.value())==0);
+  }
+  for(const char* event:{"after_segment_part","before_compaction_output","after_compaction_output",
       "before_compaction_manifest","after_compaction_manifest","after_compaction_checkpoint",
       "before_reclaim_delete","after_reclaim_delete"}){
     auto path=root/event;CHECK(Seed(path));
     pid_t child=fork();CHECK(child>=0);
-    if(child==0){auto opened=Engine::Open(path,Config{8,10});if(!opened)::_exit(90);
+    if(child==0){auto opened=Engine::Open(path,tiny);if(!opened)::_exit(90);
       setenv("TSDB_CRASH_AT",event,1);opened.value()->Compact();::_exit(91);}
     int status=0;CHECK(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==77);
     auto recovered=Engine::Open(path,Config{8,10});CHECK(recovered);
