@@ -31,30 +31,34 @@ std::vector<CompactionTask> PlanCompactions(const std::filesystem::path& root,
       continue;
     }
     if(group.size()<=1)continue;
-    // Size-bounded fan-in: merge only the smallest segments whose total stays
-    // under the input byte cap, so one compaction never materializes the whole
-    // (potentially very large) hot window in memory. Larger segments wait for
-    // peers of similar size, matching size-tiered compaction.
-    std::vector<std::pair<std::uint64_t,const SegmentInfo*>> sized;
-    sized.reserve(group.size());
+    // Taking the smallest files without regard to time can combine two
+    // far-apart fragments of the same series across many intervening files.
+    // Choose the longest consecutive range that fits the byte cap instead.
+    // A large middle file is a boundary, never a reason to bridge a gap.
+    std::stable_sort(group.begin(),group.end(),[](const auto& a,const auto& b){
+      return a.min_timestamp<b.min_timestamp;
+    });
+    std::vector<std::uint64_t> sizes;
+    sizes.reserve(group.size());
     for(const auto& info:group){
       std::error_code ec;
       auto size=std::filesystem::file_size(root/info.relative_path,ec);
-      if(ec)size=0;
-      sized.push_back({static_cast<std::uint64_t>(size),&info});
+      sizes.push_back(ec?0:size);
     }
-    std::sort(sized.begin(),sized.end(),
-              [](const auto& a,const auto& b){return a.first<b.first;});
-    std::vector<SegmentInfo> inputs;
-    std::uint64_t bytes=0;
-    for(const auto& [size,info]:sized){
-      if(!inputs.empty()&&bytes+size>config.compaction_max_input_bytes)break;
-      inputs.push_back(*info);
-      bytes+=size;
-      if(bytes>=config.compaction_max_input_bytes)break;
+    std::size_t left=0,best=0,length=0;
+    std::uint64_t bytes=0,best_bytes=0;
+    for(std::size_t right=0;right<group.size();++right){
+      bytes+=sizes[right];
+      while(left<=right&&bytes>config.compaction_max_input_bytes)bytes-=sizes[left++];
+      auto count=right+1-left;
+      if(count>length||(count==length&&bytes<best_bytes)){
+        best=left;length=count;best_bytes=bytes;
+      }
     }
-    if(inputs.size()>1)
-      tasks.push_back({key.first,key.second,std::move(inputs),cutoff,false});
+    if(length>1){
+      auto first=group.begin()+best;
+      tasks.push_back({key.first,key.second,{first,first+length},cutoff,false});
+    }
   }
   return tasks;
 }

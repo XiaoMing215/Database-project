@@ -30,6 +30,7 @@ struct EngineMetrics {
   std::uint64_t automatic_compactions=0,automatic_compaction_failures=0;
   std::uint64_t active_memtable_block_bytes=0;
   std::uint64_t query_source_bytes_active=0;
+  std::uint64_t query_spill_runs=0,query_spill_bytes=0;
   std::uint64_t query_permit_wait_ns=0,query_capture_ns=0;
   std::uint64_t active_queries=0,peak_active_queries=0;
   std::uint64_t flush_wall_ns=0,compaction_wall_ns=0;
@@ -52,6 +53,8 @@ class Engine {
   const Config& config() const noexcept { return config_; }
   Result<CommitVersion> Put(DataPoint point);
   Result<CommitVersion> WriteBatch(std::span<const DataPoint> points);
+  // Transfer an already converted batch without making another queued copy.
+  Result<CommitVersion> WriteOwnedBatch(std::vector<DataPoint> points);
   Result<CursorPtr<DataPoint>> Scan(const std::set<SeriesId>& series_ids,
                                     std::int64_t start, std::int64_t end);
   Result<CursorPtr<AggregateResult>> Aggregate(const std::set<SeriesId>& series_ids,

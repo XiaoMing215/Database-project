@@ -21,6 +21,11 @@ namespace {
 using Bytes = std::vector<std::uint8_t>;
 constexpr std::uint32_t kMagic = 0x31575354; // TSW1, little endian
 constexpr std::size_t kMaxRecord = 64 * 1024 * 1024;
+// The point budget excludes the PREPARE's batch, version, shard and count.
+constexpr std::size_t kPrepareHeader = 8+8+4+4;
+constexpr std::size_t PayloadLimit(std::uint64_t type){
+  return kMaxRecord+(type==1?kPrepareHeader:0);
+}
 void Add(Bytes& out, std::uint64_t value, unsigned width) {
   for (unsigned i=0;i<width;++i) out.push_back(static_cast<std::uint8_t>(value >> (i*8)));
 }
@@ -70,10 +75,18 @@ bool AppendRecords(const std::filesystem::path& path,std::span<const EncodedReco
   if(fd<0) return false;
   bool okay=true;std::uint64_t total=0;
   for(const auto& record:records){
-    if(record.payload.size()>kMaxRecord){okay=false;break;}
-    Bytes frame;Add(frame,kMagic,4);Add(frame,record.type,1);Add(frame,record.payload.size(),4);
-    Add(frame,Hash(record.payload),8);frame.insert(frame.end(),record.payload.begin(),record.payload.end());
-    if(!WriteAll(fd,frame.data(),frame.size())){okay=false;break;}total+=frame.size();
+    if(record.payload.size()>PayloadLimit(record.type)){okay=false;break;}
+    // Each log has one appender. Stream large payloads without building
+    // a second payload-sized frame. Incomplete tails follow normal recovery.
+    const auto size=record.payload.size();
+    const bool large=size>=64*1024;
+    Bytes frame;frame.reserve(17+(large?0:size));
+    Add(frame,kMagic,4);Add(frame,record.type,1);Add(frame,size,4);
+    Add(frame,Hash(record.payload),8);
+    if(!large)frame.insert(frame.end(),record.payload.begin(),record.payload.end());
+    if(!WriteAll(fd,frame.data(),frame.size())){okay=false;break;}
+    if(large&&!WriteAll(fd,record.payload.data(),size)){okay=false;break;}
+    total+=17+size;
   }
   const char* fail_sync=std::getenv("TSDB_FAIL_SYNC_AT");
   bool inject=false;
@@ -136,7 +149,7 @@ class RecordReader {
     Bytes frame(header.begin(),header.end());
     std::size_t pos=0;std::uint64_t magic=0,type=0,length=0,hash=0;
     if(!Take(frame,pos,magic,4)||!Take(frame,pos,type,1)||!Take(frame,pos,length,4)||
-       !Take(frame,pos,hash,8)||magic!=kMagic||length>kMaxRecord)
+       !Take(frame,pos,hash,8)||magic!=kMagic||length>PayloadLimit(type))
       return Result<std::optional<Record>>::Failure(ErrorCode::CorruptLog,"invalid log frame");
     if(size_-offset_-17<length)return TruncateTail();
     Bytes payload(static_cast<std::size_t>(length));
@@ -224,6 +237,7 @@ bool ParsePrepare(const Bytes& data,Prepare& out) {
   if(!Take(data,pos,out.id,8)||!Take(data,pos,out.version,8)||!Take(data,pos,shard,4)||!Take(data,pos,count,4)) return false;
   if(shard>UINT32_MAX || count>(data.size()-pos)/24) return false;
   out.shard=static_cast<std::uint32_t>(shard);
+  out.points.reserve(count);
   for(std::uint64_t i=0;i<count;++i) {
     DataPoint point{};
     if(!Take(data,pos,point.series_id,8)||!Take(data,pos,value,8)) return false;
@@ -247,7 +261,8 @@ Result<std::optional<Prepare>> NextPrepare(RecordReader& reader,std::uint32_t sh
   return Result<std::optional<Prepare>>::Success(std::optional<Prepare>(std::move(prepare)));
 }
 Bytes EncodePrepare(CommitVersion id, std::uint32_t shard, const std::vector<DataPoint>& points) {
-  Bytes data; Add(data,id,8); Add(data,id,8); Add(data,shard,4); Add(data,points.size(),4);
+  Bytes data;data.reserve(24+24*points.size());
+  Add(data,id,8); Add(data,id,8); Add(data,shard,4); Add(data,points.size(),4);
   for(const auto& point:points) {
     Add(data,point.series_id,8); Add(data,std::bit_cast<std::uint64_t>(point.timestamp),8);
     Add(data,std::bit_cast<std::uint64_t>(point.value),8);
@@ -477,6 +492,7 @@ Result<CommitVersion> Engine::DurableState::Recover() {
     auto validated=internal::ValidateSegment(path_,info);
     if(!validated)return Result<CommitVersion>::Failure(validated.error().code,validated.error().message);
     info.min_timestamp=validated.value().min_timestamp;
+    info.max_timestamp=validated.value().max_timestamp;
   }
   if(checkpoint_.version>0) {
     if(segments_.empty()&&checkpoint_.cutoff_version!=checkpoint_.version&&checkpoint_.highwater.empty())
@@ -529,7 +545,8 @@ Result<CommitVersion> Engine::DurableState::Recover() {
           return Result<CommitVersion>::Failure(ErrorCode::CorruptLog,"COMMIT missing PREPARE");
         if(prepared.value()->id<commit.id)continue; // Orphan PREPARE without a COMMIT.
         auto& points=prepared.value()->points;
-        all.insert(all.end(),points.begin(),points.end());
+        if(all.empty())all=std::move(points);
+        else all.insert(all.end(),points.begin(),points.end());
         break;
       }
     }
@@ -584,15 +601,17 @@ Result<std::vector<CommitVersion>> Engine::DurableState::AllocateIds(std::size_t
   return Result<std::vector<CommitVersion>>::Success(std::move(ids));
 }
 
-Result<CommitVersion> Engine::DurableState::Write(std::span<const DataPoint> points) {
-  if(points.size()>write_budget_.limit_bytes()/sizeof(DataPoint))
+Result<CommitVersion> Engine::DurableState::Write(std::span<const DataPoint> points,std::vector<DataPoint> owned) {
+  if(points.size()>std::min<std::uint64_t>(kMaxRecord,write_budget_.limit_bytes())/sizeof(DataPoint))
     return Result<CommitVersion>::Failure(
         ErrorCode::ResourceExhausted,"write batch exceeds in-flight byte budget");
   try {
     auto request=std::make_shared<MutationRequest>(); request->kind=MutationKind::Write;
     auto lease=write_budget_.Acquire(points.size(),sizeof(DataPoint));
     if(!lease)return Result<CommitVersion>::Failure(ErrorCode::Fatal,"engine is closing");
-    request->payload_lease=std::move(*lease); request->points.assign(points.begin(),points.end());
+    request->payload_lease=std::move(*lease);
+    if(owned.empty())request->points.assign(points.begin(),points.end());
+    else request->points=std::move(owned);
     request->enqueued_at=std::chrono::steady_clock::now(); auto response=request->promise.get_future();
     { std::unique_lock lock(mutation_mutex_);
       mutation_space_cv_.wait(lock,[&]{return stop_mutation_||mutation_requests_.size()<config_.write_queue_limit;});
@@ -671,6 +690,7 @@ void Engine::DurableState::ShardWorkerLoop() {
     try{records.reserve(task->batches.size());
       for(const auto& [id,points]:task->batches)
         records.push_back({1,EncodePrepare(id,task->shard,points)});
+      CrashAt("after_prepare_encode");
       okay=AppendRecords(WalPath(path_,task->shard,task->generation),records,&stats);
     }catch(const std::bad_alloc&){okay=false;}
     if(okay){CrashAt("after_prepare");CrashAt(("after_prepare_"+std::to_string(task->shard)).c_str());}
@@ -748,8 +768,17 @@ void Engine::DurableState::ProcessWriteGroup(
         allocated.error().code,allocated.error().message));memory_cv_.notify_all();return;
   }
   std::vector<std::map<std::uint32_t,std::vector<DataPoint>>> routes(accepted.size());
-  for(std::size_t i=0;i<accepted.size();++i)for(const auto& point:accepted[i]->points)
-    routes[i][ShardForSeries(point.series_id,config_)].push_back(point);
+  for(std::size_t i=0;i<accepted.size();++i){
+    const auto& batch=accepted[i]->points;
+    if(batch.size()>=65536){
+      std::vector<std::size_t> counts(config_.shard_count);
+      for(const auto& point:batch)++counts[ShardForSeries(point.series_id,config_)];
+      for(std::uint32_t shard=0;shard<counts.size();++shard)
+        if(counts[shard])routes[i][shard].reserve(counts[shard]);
+    }
+    for(const auto& point:batch)routes[i][ShardForSeries(point.series_id,config_)].push_back(point);
+  }
+  CrashAt("after_prepare_route");
   std::shared_lock epoch_lock(log_epoch_mutex_);auto generation=active_log_generation_;
   std::map<std::uint32_t,std::shared_ptr<ShardPrepareTask>> tasks;
   for(std::size_t i=0;i<accepted.size();++i)for(auto& [shard,points]:routes[i]){
@@ -878,28 +907,67 @@ Result<internal::QuerySources> Engine::DurableState::Capture(const std::set<Seri
   internal::QuerySources sources;
   sources.permit=std::move(permit.value());
   std::uint64_t source_bytes=0;
-  auto finish=[&]() -> Result<internal::QuerySources> {
-    std::shared_ptr<internal::QueryLease> lease;
-    try{lease=std::make_shared<internal::QueryLease>();}
-    catch(const std::bad_alloc&){return Result<internal::QuerySources>::Failure(
-        ErrorCode::ResourceExhausted,"cannot allocate query lease");}
-    lease->used=query_source_bytes_active_;
+  using Output=Result<internal::QuerySources>;
+  auto make_lease=[&]{
+    auto l=std::make_shared<internal::QueryLease>();
+    l->used=query_source_bytes_active_;
+    l->spill=query_spill_;
+    l->total_limit=config_.query_total_source_bytes;
+    return l;
+  };
+  auto matches=[&](const auto& s){
+    return s&&s->version==sources.version&&s->generation==sources.manifest_generation&&
+           s->cutoff==sources.cutoff&&s->start==start&&s->end==end&&s->ids==ids;
+  };
+  auto finish=[&]() -> Output {
+    auto lease=make_lease();
     lease->permit=std::move(sources.permit);
-    lease->total_limit=config_.query_total_source_bytes;
-    if(!lease->Reserve(source_bytes))
-      return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,
-          "concurrent query source budget exceeded");
+    if(sources.snapshot){
+      const auto& snapshot=*sources.snapshot;
+      sources.root=path_;
+      sources.decode_limit=config_.query_decode_bytes;
+      // Keep the immutable inputs charged once until the last reader leaves.
+      // Each reader still pays for its heap, offsets, pages and run workspace.
+      source_bytes=internal::kIndexScratchBytes+internal::kRunWorkspaceBytes+
+          snapshot.files.size()*(sizeof(std::size_t)+sizeof(internal::BlockKeyOrder))+
+          snapshot.memory.size()*(sizeof(std::size_t)+2*3*sizeof(std::uint64_t));
+      const auto fair=config_.query_total_source_bytes/config_.query_concurrency_limit;
+      sources.decode_reserved=std::min<std::uint64_t>(sources.decode_limit,
+          std::max<std::uint64_t>(internal::kMinimumDecodeBytes,fair/8));
+      lease->elastic=query_elastic_;
+      lease->elastic_limit=config_.query_total_source_bytes/3;
+      // The base decode allocation is reducible only during admission.
+      while(!lease->Reserve(source_bytes+sources.decode_reserved)){
+        if(sources.decode_reserved==internal::kMinimumDecodeBytes)
+          return Output::Failure(ErrorCode::ResourceExhausted,"concurrent query source budget exceeded");
+        sources.decode_reserved=std::max(internal::kMinimumDecodeBytes,sources.decode_reserved/2);
+      }
+      const auto base_page=std::max<std::uint64_t>(1,fair/16/sizeof(internal::PendingBlock));
+      auto page=snapshot.page_capacity;
+      while(!lease->Reserve(page*sizeof(internal::PendingBlock),page>base_page)){
+        if(page==1)return Output::Failure(ErrorCode::ResourceExhausted,"cannot reserve query index page");
+        page=(page+1)/2;
+      }
+      sources.page_capacity=page;
+    }else if(!lease->Reserve(source_bytes)){
+      return Output::Failure(ErrorCode::ResourceExhausted,"concurrent query source budget exceeded");
+    }
     sources.lease=std::move(lease);
-    return Result<internal::QuerySources>::Success(std::move(sources));
+    return Output::Success(std::move(sources));
   };
   {
     std::lock_guard lock(mutex_);
     active_captures_.fetch_add(1);
     guard.active=true;
-    sources.memory=memory_.Capture(ids);
     sources.version=memory_.version();
     sources.cutoff=memory_.cutoff();
     sources.manifest_generation=checkpoint_.generation;
+    if(start>=end||end<=sources.cutoff||ids.empty())return finish();
+    if(auto existing=last_snapshot_.lock();matches(existing)){
+      sources.snapshot=std::move(existing);
+      return finish();
+    }
+    sources.memory=memory_.Capture(ids,start,end);
     for(const auto& view:sources.memory){
       auto bytes=sizeof(internal::SeriesView)+view.blocks.size()*sizeof(view.blocks[0]);
       if(bytes>config_.query_source_bytes-source_bytes)
@@ -914,7 +982,8 @@ Result<internal::QuerySources> Engine::DurableState::Capture(const std::set<Seri
         std::set<std::uint32_t> shards;
         for(auto id:ids)shards.insert(ShardForSeries(id,config_));
         for(const auto& info:segments_){
-          if(info.window<first||info.window>last||!shards.contains(info.shard))continue;
+          if(info.window<first||info.window>last||info.min_timestamp>=end||info.max_timestamp<effective_start||
+             !shards.contains(info.shard))continue;
           if(segments.size()>=config_.query_file_limit)
             return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,"query candidate Segment limit exceeded");
           auto bytes=sizeof(internal::SegmentInfo)+info.relative_path.native().size();
@@ -927,9 +996,8 @@ Result<internal::QuerySources> Engine::DurableState::Capture(const std::set<Seri
       }
     }
   }
-  if(start==end)return finish();
+  std::shared_ptr<internal::QuerySnapshot> snapshot;
   auto effective_start=std::max(start,sources.cutoff);
-  if(effective_start>=end)return finish();
   if(segments.empty())return finish();
 
   // Preserve the single-series block-statistics fast path. Wide scans pin
@@ -944,28 +1012,36 @@ Result<internal::QuerySources> Engine::DurableState::Capture(const std::set<Seri
   }else{
     // Candidate paths have already been charged. Include separate pin
     // handles, the file ordering vector, requested IDs and fixed scratch.
-    auto overhead=internal::kIndexScratchBytes+ids.size()*64;
+    auto overhead=ids.size()*64;
     for(const auto& info:segments)
       overhead+=sizeof(internal::QueryFile)-sizeof(info)+sizeof(internal::SegmentFile)+
-          sizeof(std::size_t)+path_.native().size()+info.relative_path.native().size()+64;
+          path_.native().size()+info.relative_path.native().size()+64;
     if(overhead>config_.query_source_bytes-source_bytes)
       return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,"query snapshot limit exceeded");
     source_bytes+=overhead;
-    const auto available=config_.query_source_bytes-source_bytes;
+    const auto capacity=config_.query_source_bytes-source_bytes;
+    const auto available=capacity>internal::kIndexScratchBytes?capacity-internal::kIndexScratchBytes:0;
     const auto target=std::max<std::size_t>(128,segments.size()*ids.size()*2);
     sources.page_capacity=std::min<std::uint64_t>(target,
         std::min<std::uint64_t>(4*1024*1024,available)/sizeof(internal::PendingBlock));
     if(!sources.page_capacity)return Result<internal::QuerySources>::Failure(
         ErrorCode::ResourceExhausted,"no space for query index page");
-    source_bytes+=sources.page_capacity*sizeof(internal::PendingBlock);
-    sources.ids=ids;
-    sources.files.reserve(segments.size());
+    snapshot=std::make_shared<internal::QuerySnapshot>();
+    snapshot->ids=ids;
+    snapshot->version=sources.version;
+    snapshot->cutoff=sources.cutoff;
+    snapshot->generation=sources.manifest_generation;
+    snapshot->start=start;
+    snapshot->end=end;
+    snapshot->page_capacity=sources.page_capacity;
+    snapshot->memory=std::move(sources.memory);
+    snapshot->files.reserve(segments.size());
     for(auto& info:segments){
       auto file=std::make_shared<internal::SegmentFile>(path_/info.relative_path);
       if(!file->valid())return Result<internal::QuerySources>::Failure(
           ErrorCode::PersistenceError,"cannot pin Segment");
       auto first=info.min_timestamp;
-      sources.files.push_back({std::move(info),std::move(file),{first,0}});
+      snapshot->files.push_back({std::move(info),std::move(file),{first,0}});
     }
   }
   {
@@ -976,7 +1052,19 @@ Result<internal::QuerySources> Engine::DurableState::Capture(const std::set<Seri
       handles.push_back(file);
     };
     for(const auto& series:sources.segments)pin(series.file);
-    for(const auto& candidate:sources.files)pin(candidate.file);
+    if(snapshot){
+      // A matching reader may have finished pinning while we did file I/O.
+      if(auto existing=last_snapshot_.lock();matches(existing)){
+        sources.snapshot=std::move(existing);
+      }else{
+        snapshot->charge=make_lease();
+        if(!snapshot->charge->Reserve(source_bytes))
+          return Output::Failure(ErrorCode::ResourceExhausted,"cannot reserve query snapshot");
+        for(const auto& candidate:snapshot->files)pin(candidate.file);
+        last_snapshot_=snapshot;
+        sources.snapshot=std::move(snapshot);
+      }
+    }
   }
   return finish();
 }
@@ -1013,6 +1101,8 @@ EngineMetrics Engine::DurableState::SnapshotMetrics() {
   std::lock_guard lock(mutex_);
   auto snapshot=metrics_;
   snapshot.active_memtable_block_bytes=memory_.ActiveBlockBytes();
+  snapshot.query_spill_runs=query_spill_->runs.load(std::memory_order_relaxed);
+  snapshot.query_spill_bytes=query_spill_->bytes.load(std::memory_order_relaxed);
   snapshot.query_source_bytes_active=query_source_bytes_active_->load(std::memory_order_relaxed);
   snapshot.query_permit_wait_ns=query_permit_wait_ns_.load(std::memory_order_relaxed);
   snapshot.query_capture_ns=query_capture_ns_.load(std::memory_order_relaxed);
@@ -1240,6 +1330,7 @@ Result<CommitVersion> Engine::DurableState::CompactImpl() {
     current=segments_;next=checkpoint_;cutoff=memory_.cutoff();
   }
   auto tasks=internal::PlanCompactions(path_,current,cutoff,config_);
+  if(!tasks.empty())CrashAt("after_compaction_plan");
   if(tasks.empty()){CollectRetired();return Result<CommitVersion>::Success(next.version);}
   auto generation=next.generation+1;
   std::uint64_t read_bytes=0,written_bytes=0;

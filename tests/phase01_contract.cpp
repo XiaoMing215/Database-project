@@ -55,6 +55,9 @@ void TestTypesAndRouting() {
   CheckError(ValidateConfig(Config{8, 0}), ErrorCode::InvalidArgument);
   CheckError(ValidateConfig(Config{8, -1}), ErrorCode::InvalidArgument);
   CheckError(ValidateConfig(Config{8, 1, 0}), ErrorCode::InvalidArgument);
+  Config invalid_decode;
+  invalid_decode.query_decode_bytes=8191;
+  CheckError(ValidateConfig(invalid_decode), ErrorCode::InvalidArgument);
   Config invalid_maintenance;
   invalid_maintenance.maintenance_point_bytes = sizeof(DataPoint) - 1;
   CheckError(ValidateConfig(invalid_maintenance), ErrorCode::InvalidArgument);

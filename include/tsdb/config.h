@@ -43,6 +43,9 @@ struct Config {
   // Flush and compaction run serially and share this staging limit. It
   // covers decoded points, not the file encoder, index or process RSS.
   std::uint64_t maintenance_point_bytes = 48 * 1024 * 1024;
+  // Upper bound on one merge's resident decode arena. It also competes
+  // for query_total_source_bytes. Overflow uses private sorted runs.
+  std::uint64_t query_decode_bytes = 40 * 1024 * 1024;
 };
 
 Result<Config> ValidateConfig(Config config);

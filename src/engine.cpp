@@ -214,6 +214,12 @@ Result<CommitVersion> Engine::WriteBatch(std::span<const DataPoint> points) {
   }
 }
 
+Result<CommitVersion> Engine::WriteOwnedBatch(std::vector<DataPoint> points) {
+  if(points.empty())return Result<CommitVersion>::Failure(ErrorCode::InvalidArgument,"empty batch");
+  const std::span<const DataPoint> view(points);
+  return durable_->Write(view,std::move(points));
+}
+
 Result<CursorPtr<DataPoint>> Engine::Scan(const std::set<SeriesId>& ids, std::int64_t start, std::int64_t end) {
   if (start > end) {
     return Result<CursorPtr<DataPoint>>::Failure(ErrorCode::InvalidArgument, "start exceeds end");

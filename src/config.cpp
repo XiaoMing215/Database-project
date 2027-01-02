@@ -26,7 +26,8 @@ Result<Config> ValidateConfig(Config config) {
     return Result<Config>::Failure(ErrorCode::InvalidArgument, "invalid MemTable block limits");
   }
   if (config.query_file_limit == 0 || config.query_source_bytes == 0 ||
-      config.query_total_source_bytes == 0 || config.query_concurrency_limit == 0) {
+      config.query_total_source_bytes == 0 || config.query_decode_bytes < 8192 ||
+      config.query_concurrency_limit == 0) {
     return Result<Config>::Failure(ErrorCode::InvalidArgument, "invalid query resource limits");
   }
   if (config.compaction_trigger_segments < 2) {

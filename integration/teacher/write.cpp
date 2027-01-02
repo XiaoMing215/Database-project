@@ -39,7 +39,7 @@ tsdb::Result<tsdb::CommitVersion> Adapter::WriteBatch(tsdb::DataPointSpan points
     for (const auto& point : points) {
       native.push_back(gp7_native::DataPoint{point.series_id, point.timestamp, point.value});
     }
-    auto result = engine->WriteBatch(std::span<const gp7_native::DataPoint>(native.data(), native.size()));
+    auto result = engine->WriteOwnedBatch(std::move(native));
     if (!result) {
       if (is_uncertain(result.error().code)) stop_writes();
       return failure<tsdb::CommitVersion>(result.error());

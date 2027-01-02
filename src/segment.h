@@ -16,10 +16,12 @@ struct SegmentInfo {
   CommitVersion generation;
   // Rebuilt from the Segment at open; not serialized in Manifest v1.
   std::int64_t min_timestamp=std::numeric_limits<std::int64_t>::max();
+  std::int64_t max_timestamp=std::numeric_limits<std::int64_t>::min();
 };
 struct SegmentSummary {
   std::uint64_t count=0;
   std::int64_t min_timestamp=std::numeric_limits<std::int64_t>::max();
+  std::int64_t max_timestamp=std::numeric_limits<std::int64_t>::min();
 };
 Result<SegmentInfo> WriteSegment(const std::filesystem::path& root, Config config,
                                  std::uint32_t shard, std::int64_t window,

@@ -37,7 +37,8 @@ class CommitCoordinator {
   std::optional<std::int64_t> Latest(SeriesId id) const;
   std::optional<std::int64_t> Reserved(SeriesId id) const;
   CommitVersion version() const;
-  std::vector<SeriesView> Capture(const std::set<SeriesId>& ids) const;
+  std::vector<SeriesView> Capture(const std::set<SeriesId>& ids,
+      std::int64_t start=INT64_MIN,std::int64_t end=INT64_MAX) const;
   std::vector<SeriesView> CaptureAll() const;
   void RestoreLast(SeriesId id, std::int64_t timestamp);
   void RestoreVersion(CommitVersion version);

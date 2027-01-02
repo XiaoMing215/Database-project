@@ -21,6 +21,7 @@ bool WriteAtomic(const std::filesystem::path& path,const std::string& content){a
   return true;}
 std::string Seal(std::string body){return body+std::to_string(Hash(body))+"\n";}
 constexpr std::uintmax_t kMaxMetadataBytes=16*1024*1024;
+constexpr std::size_t kMaxHighwater=1000000;
 Result<std::string> ReadSealed(const std::filesystem::path& path){std::ifstream in(path,std::ios::binary);
   if(!in)return Result<std::string>::Failure(ErrorCode::PersistenceError,"metadata file missing");
   std::error_code ec;auto length=std::filesystem::file_size(path,ec);
@@ -53,7 +54,7 @@ Result<Checkpoint> ReadCheckpoint(const std::filesystem::path& root,std::uint32_
   if((magic=="TSDBCP2"||magic=="TSDBCP3"||magic=="TSDBCP4")&&!(in>>cp.cutoff>>cp.cutoff_version))
     return Result<Checkpoint>::Failure(ErrorCode::CorruptMetadata,"invalid checkpoint cutoff");
   std::size_t highwater_count=0;
-  if((magic=="TSDBCP3"||magic=="TSDBCP4")&&(!(in>>highwater_count)||highwater_count>1000000))
+  if((magic=="TSDBCP3"||magic=="TSDBCP4")&&(!(in>>highwater_count)||highwater_count>kMaxHighwater))
     return Result<Checkpoint>::Failure(ErrorCode::CorruptMetadata,"invalid highwater count");
   cp.shard_offsets.resize(count);for(auto& offset:cp.shard_offsets)if(!(in>>offset))
     return Result<Checkpoint>::Failure(ErrorCode::CorruptMetadata,"invalid checkpoint offset");
@@ -98,12 +99,19 @@ Result<std::vector<SegmentInfo>> ReadManifest(const std::filesystem::path& root,
   return Result<std::vector<SegmentInfo>>::Success(std::move(segments));
 }
 Result<CommitVersion> PublishCheckpoint(const std::filesystem::path& root,const Checkpoint& cp){
+  // Never atomically replace the last recoverable checkpoint with an
+  // image that ReadCheckpoint or ReadSealed would reject.
+  if(cp.highwater.size()>kMaxHighwater)
+    return Result<CommitVersion>::Failure(ErrorCode::ResourceExhausted,"checkpoint series limit exceeded");
   std::ostringstream body;body<<"TSDBCP4 "<<cp.generation<<' '<<cp.version<<' '<<cp.log_generation<<' '
     <<cp.commit_offset<<' '
     <<cp.shard_offsets.size()<<' '<<cp.cutoff<<' '<<cp.cutoff_version<<' '<<cp.highwater.size()<<'\n';
   for(auto offset:cp.shard_offsets)body<<offset<<'\n';
   for(const auto& [id,timestamp]:cp.highwater)body<<id<<' '<<timestamp<<'\n';
-  if(!WriteAtomic(root/"CHECKPOINT",Seal(body.str())))
+  auto sealed=Seal(body.str());
+  if(sealed.size()>kMaxMetadataBytes)
+    return Result<CommitVersion>::Failure(ErrorCode::ResourceExhausted,"checkpoint metadata limit exceeded");
+  if(!WriteAtomic(root/"CHECKPOINT",sealed))
     return Result<CommitVersion>::Failure(ErrorCode::PersistenceError,"checkpoint publish failed");
   return Result<CommitVersion>::Success(cp.version);
 }

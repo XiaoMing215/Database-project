@@ -15,14 +15,22 @@ using Bytes=std::vector<std::uint8_t>;
 std::atomic<std::uint64_t> blocks_read{0};
 bool Read(int fd,std::uint64_t offset,std::uint8_t* out,std::size_t size){
   std::size_t done=0;while(done<size){auto n=::pread(fd,out+done,size-done,static_cast<off_t>(offset+done));
-    if(n<0&&errno==EINTR)continue;if(n<=0)return false;done+=static_cast<std::size_t>(n);}return true;}
+    if(n<0&&errno==EINTR)continue;
+    if(n<=0)return false;
+    done+=static_cast<std::size_t>(n);
+  }
+  return true;
+}
 bool Take(const Bytes& b,std::size_t& p,std::uint64_t& x,unsigned n){
-  if(p>b.size()||n>b.size()-p)return false;x=0;
-  for(unsigned i=0;i<n;++i)x|=std::uint64_t(b[p++])<<(8*i);return true;}
+  if(p>b.size()||n>b.size()-p)return false;
+  x=0;
+  for(unsigned i=0;i<n;++i)x|=std::uint64_t(b[p++])<<(8*i);
+  return true;
+}
 template<class T>Result<T> Corrupt(){return Result<T>::Failure(ErrorCode::CorruptLog,"invalid Segment index/block");}
 // Block cache: decoded, validated data blocks keyed by (segment path, block offset).
 // Bounded LRU so repeated queries do not re-read + re-decode the same blocks.
-constexpr std::size_t kBlockCacheBytes = 64 * 1024 * 1024;
+constexpr std::size_t kBlockCacheBytes = 32 * 1024 * 1024;
 struct BlockKey { std::string path; std::uint64_t offset; };
 struct BlockKeyEqual { bool operator()(const BlockKey& a,const BlockKey& b) const {
   return a.path==b.path&&a.offset==b.offset; } };
@@ -40,10 +48,11 @@ class BlockCache {
   void Put(const BlockKey& key,std::shared_ptr<const std::vector<DataPoint>> points) {
     std::lock_guard lock(mutex_);
     if(map_.contains(key))return;
-    std::size_t bytes=points->size()*sizeof(DataPoint);
+    const auto bytes=Charge(key,*points);
+    if(bytes>kBlockCacheBytes)return;
     while(!lru_.empty()&&total_bytes_+bytes>kBlockCacheBytes){
       auto& back=lru_.back();auto it=map_.find(back);
-      total_bytes_-=it->second.second->size()*sizeof(DataPoint);
+      total_bytes_-=Charge(back,*it->second.second);
       map_.erase(it);lru_.pop_back();
     }
     lru_.push_front(key);
@@ -51,6 +60,12 @@ class BlockCache {
     total_bytes_+=bytes;
   }
  private:
+  static std::size_t Charge(const BlockKey& key,const std::vector<DataPoint>& points){
+    // Each entry owns two path keys, two container nodes and a shared vector.
+    // Tiny blocks used to consume orders of magnitude more than their payload.
+    return points.capacity()*sizeof(DataPoint)+2*(sizeof(BlockKey)+key.path.size()+1)+
+        sizeof(points)+128;
+  }
   using Map=std::unordered_map<BlockKey,
       std::pair<std::list<BlockKey>::iterator,std::shared_ptr<const std::vector<DataPoint>>>,
       BlockKeyHash,BlockKeyEqual>;
@@ -178,7 +193,8 @@ Result<std::vector<DataPoint>> SegmentFile::ReadBlock(SeriesId id,const BlockRef
     auto time=std::bit_cast<std::int64_t>(t);auto value=std::bit_cast<double>(v);
     if((i&&time<=previous)||(i==0&&time!=block.first)||(i==block.count-1&&time!=block.last))
       return Corrupt<std::vector<DataPoint>>();
-    if(i==0)min=max=value;sum+=value;min=std::min(min,value);max=std::max(max,value);
+    if(i==0)min=max=value;
+    sum+=value;min=std::min(min,value);max=std::max(max,value);
     points.push_back({id,time,value});previous=time;
   }
   if(std::bit_cast<std::uint64_t>(sum)!=std::bit_cast<std::uint64_t>(block.sum)||

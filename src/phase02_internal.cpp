@@ -85,6 +85,10 @@ Result<CommitVersion> CommitCoordinator::ValidateAndReserve(
     if(previous&&point.timestamp<=*previous)
       return Result<CommitVersion>::Failure(ErrorCode::TimestampNotIncreasing,"timestamp not increasing");
     candidate[point.series_id]=point.timestamp;++counts[point.series_id];
+    // One distinct series needs at least one block even after flushing.
+    // Bound the two validation maps before allocating all input keys.
+    if(counts.size()>hard_bytes/sizeof(std::array<StoredPoint,kMemBlockPoints>))
+      return Result<CommitVersion>::Failure(ErrorCode::ResourceExhausted,"batch has too many distinct series");
   }
   std::uint64_t projected=active_block_bytes_;
   for(const auto& [id,count]:counts){
@@ -199,10 +203,15 @@ std::optional<std::int64_t> CommitCoordinator::Reserved(SeriesId id) const {
   return series ? series->reserved_last_timestamp : std::nullopt;
 }
 CommitVersion CommitCoordinator::version() const { std::lock_guard lock(mutex_); return version_; }
-std::vector<SeriesView> CommitCoordinator::Capture(const std::set<SeriesId>& ids) const {
+std::vector<SeriesView> CommitCoordinator::Capture(const std::set<SeriesId>& ids,
+    std::int64_t start,std::int64_t end) const {
   std::lock_guard lock(mutex_);
   std::vector<SeriesView> result;
   for(auto id:ids) if(auto* series=Find(id); series && series->size>0) {
+    const auto last=series->size-1;
+    if((*series->blocks.front())[0].point.timestamp>=end||
+       (*series->blocks[last/kMemBlockPoints])[last%kMemBlockPoints].point.timestamp<std::max(start,cutoff_))
+      continue;
     SeriesView view{id,{},series->size};
     view.blocks.reserve((series->size+kMemBlockPoints - 1)/kMemBlockPoints);
     for(std::size_t i=0;i<(series->size+kMemBlockPoints - 1)/kMemBlockPoints;++i)view.blocks.push_back(series->blocks[i]);

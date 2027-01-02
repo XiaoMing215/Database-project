@@ -15,6 +15,7 @@
 namespace tsdb::internal {
 namespace {
 using Bytes=std::vector<std::uint8_t>;
+constexpr std::uint64_t kMaxIndexBytes=64*1024*1024;
 void Add(Bytes& b,std::uint64_t x,unsigned n) { for(unsigned i=0;i<n;++i)b.push_back(static_cast<std::uint8_t>(x>>(8*i))); }
 bool Take(const Bytes& b,std::size_t& p,std::uint64_t& x,unsigned n) {
   if(p>b.size()||n>b.size()-p)return false;
@@ -51,8 +52,8 @@ Result<SegmentInfo> WriteSegment(const std::filesystem::path& root,Config config
   for(std::size_t i=1;i<points.size();++i)if(points[i].series_id==points[i-1].series_id&&
       points[i].timestamp<=points[i-1].timestamp)
     return Result<SegmentInfo>::Failure(ErrorCode::InvalidArgument,"Segment timestamp order");
-  auto min_timestamp=std::min_element(points.begin(),points.end(),[](const auto& a,const auto& b){
-    return a.timestamp<b.timestamp;})->timestamp;
+  auto limits=std::minmax_element(points.begin(),points.end(),[](const auto& a,const auto& b){
+    return a.timestamp<b.timestamp;});
   Bytes b;
   // Reserve the payload and metadata in one allocation, avoiding a second
   // payload-sized allocation when the encoder appends the indexes.
@@ -63,7 +64,12 @@ Result<SegmentInfo> WriteSegment(const std::filesystem::path& root,Config config
     ++series_count;
     block_count+=(i-start+255)/256;
   }
-  b.reserve(96+16*points.size()+24*series_count+64*block_count);
+  // Directory and index each start with an eight-byte count. Match
+  // both the reader's metadata cap and its 32-bit whole-file bound.
+  const auto index_bytes=16+24*series_count+64*block_count;
+  if(index_bytes>kMaxIndexBytes||points.size()>(UINT32_MAX-80-index_bytes)/16)
+    return Result<SegmentInfo>::Failure(ErrorCode::ResourceExhausted,"Segment would exceed read limits");
+  b.reserve(80+16*points.size()+index_bytes);
   Add(b,UINT64_C(0x31534d5354444254),8); // TB DTSMS1, format v1
   Add(b,1,4);Add(b,shard,4);Add(b,std::bit_cast<std::uint64_t>(window),8);
   Add(b,generation,8);Add(b,points.size(),8);
@@ -110,7 +116,7 @@ Result<SegmentInfo> WriteSegment(const std::filesystem::path& root,Config config
       !SyncDirectory(path.parent_path().parent_path())) {
     ::unlink(temporary.c_str());return Result<SegmentInfo>::Failure(ErrorCode::PersistenceError,"Segment publish failed");
   }
-  return Result<SegmentInfo>::Success({relative,shard,window,generation,min_timestamp});
+  return Result<SegmentInfo>::Success({relative,shard,window,generation,limits.first->timestamp,limits.second->timestamp});
 }
 SegmentWriter::SegmentWriter(const std::filesystem::path& root, Config config,
     std::uint32_t shard, std::int64_t window, CommitVersion generation,
@@ -169,7 +175,6 @@ Result<SegmentSummary> ScanSegment(const std::filesystem::path& root,const Segme
     computed=Hash(chunk.data(),length,computed);offset+=length;
   }
   if(computed!=hash)return corrupt();
-  constexpr std::uint64_t kMaxIndexBytes=64*1024*1024;
   if(size-dir-24>kMaxIndexBytes)
     return Result<SegmentSummary>::Failure(ErrorCode::ResourceExhausted,"Segment index exceeds scan limit");
   Bytes metadata(size-dir-24);
@@ -198,6 +203,7 @@ Result<SegmentSummary> ScanSegment(const std::filesystem::path& root,const Segme
       DataPoint point{id,time,std::bit_cast<double>(v)};
       if(!visit(point))return corrupt();
       summary.min_timestamp=std::min(summary.min_timestamp,time);
+      summary.max_timestamp=std::max(summary.max_timestamp,time);
       ++summary.count;previous=time;}
   }
   if(x!=metadata.size()||summary.count!=count)return corrupt();
@@ -237,7 +243,6 @@ Result<SegmentSummary> ValidateSegment(const std::filesystem::path& root,const S
     computed=Hash(chunk.data(),length,computed);offset+=length;
   }
   if(computed!=hash)return corrupt();
-  constexpr std::uint64_t kMaxIndexBytes=64*1024*1024;
   if(size-dir-24>kMaxIndexBytes)
     return Result<SegmentSummary>::Failure(ErrorCode::ResourceExhausted,"Segment index exceeds scan limit");
   Bytes metadata(size-dir-24);
@@ -258,6 +263,7 @@ Result<SegmentSummary> ValidateSegment(const std::filesystem::path& root,const S
     auto found=directory.find(id);if(found==directory.end()||i<found->second.first||
        i>=found->second.first+found->second.second||n==0||n>256||offset>dir||n>(dir-offset)/16)return corrupt();
     summary.min_timestamp=std::min(summary.min_timestamp,std::bit_cast<std::int64_t>(first));
+    summary.max_timestamp=std::max(summary.max_timestamp,std::bit_cast<std::int64_t>(last));
     summary.count+=n;
   }
   if(x!=metadata.size()||summary.count!=count)return corrupt();

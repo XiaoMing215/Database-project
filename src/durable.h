@@ -26,7 +26,7 @@ class Engine::DurableState {
  public:
   static Result<std::unique_ptr<DurableState>> Open(const std::filesystem::path& path, Config config);
   ~DurableState();
-  Result<CommitVersion> Write(std::span<const DataPoint> points);
+  Result<CommitVersion> Write(std::span<const DataPoint> points,std::vector<DataPoint> owned={});
   Result<CommitVersion> Expire(std::int64_t cutoff);
   Result<CommitVersion> Flush();
   Result<CommitVersion> Compact();
@@ -128,6 +128,10 @@ class Engine::DurableState {
   std::atomic<std::size_t> active_captures_{0};
   std::shared_ptr<std::atomic<std::uint64_t>> query_source_bytes_active_=
       std::make_shared<std::atomic<std::uint64_t>>(0);
+  std::shared_ptr<std::atomic<std::uint64_t>> query_elastic_=
+      std::make_shared<std::atomic<std::uint64_t>>(0);
+  std::weak_ptr<const internal::QuerySnapshot> last_snapshot_;
+  std::shared_ptr<internal::QuerySpillStats> query_spill_=std::make_shared<internal::QuerySpillStats>();
   std::shared_ptr<internal::QueryPermitPool> query_permit_pool_;
   std::atomic<std::uint64_t> query_permit_wait_ns_{0},query_capture_ns_{0};
   bool fatal_ = false;

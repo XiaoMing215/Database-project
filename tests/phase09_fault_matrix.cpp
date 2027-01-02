@@ -14,11 +14,11 @@ int main(int argc,char** argv){
   if(fs::exists(root)){std::cerr<<"refusing existing root\n";return 2;}
   fs::create_directories(root);
   const std::vector<std::string> events={
-    "before_prepare_0","after_prepare_0","before_prepare_1","after_prepare_1",
+    "after_prepare_route","after_prepare_encode","before_prepare_0","after_prepare_0","before_prepare_1","after_prepare_1",
     "before_commit","after_commit","after_apply","after_publish",
     "before_expire","after_expire","after_expire_publish",
     "after_segment","before_manifest","after_manifest","before_checkpoint","after_checkpoint",
-    "before_compaction_output","after_compaction_output","before_compaction_manifest",
+    "after_compaction_plan","before_compaction_output","after_compaction_output","before_compaction_manifest",
     "after_compaction_manifest","after_compaction_checkpoint",
     "before_reclaim_delete","after_reclaim_delete"};
   std::size_t count=0;
