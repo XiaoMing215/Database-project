@@ -5,7 +5,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <list>
-#include <map>
+#include <mutex>
 #include <unordered_map>
 #include <unistd.h>
 
@@ -61,63 +61,95 @@ class BlockCache {
 };
 BlockCache& GlobalBlockCache(){static BlockCache cache;return cache;}
 } // namespace
+// Directory entries and block entries are both ordered by series in v1.
+// Walk them in lockstep. A wide query only holds two small read buffers.
+Result<bool> VisitSegmentBlocks(const SegmentFile& file,const SegmentInfo& info,
+    const std::set<SeriesId>& ids,std::int64_t start,std::int64_t end,
+    const BlockVisitor& visit){
+  int fd=::open(file.path().c_str(),O_RDONLY|O_CLOEXEC);
+  if(fd<0)return Result<bool>::Failure(ErrorCode::PersistenceError,"cannot open Segment");
+  struct Guard{int fd;~Guard(){::close(fd);}} guard{fd};
+  std::error_code ec;const auto size=std::filesystem::file_size(file.path(),ec);
+  if(ec||size<96||size>UINT32_MAX)return Corrupt<bool>();
+  Bytes head(56),foot(24);
+  if(!Read(fd,0,head.data(),56)||!Read(fd,size-24,foot.data(),24))return Corrupt<bool>();
+  std::size_t p=0;
+  std::uint64_t magic,format,shard,window,generation,count,dir,index,dir2,index2;
+  if(!Take(head,p,magic,8)||!Take(head,p,format,4)||!Take(head,p,shard,4)||
+     !Take(head,p,window,8)||!Take(head,p,generation,8)||!Take(head,p,count,8)||
+     !Take(head,p,dir,8)||!Take(head,p,index,8))return Corrupt<bool>();
+  p=0;
+  if(!Take(foot,p,dir2,8)||!Take(foot,p,index2,8)||
+     magic!=UINT64_C(0x31534d5354444254)||format!=1||shard!=info.shard||
+     std::bit_cast<std::int64_t>(window)!=info.window||generation!=info.generation||
+     dir!=dir2||index!=index2||dir<56||dir>size-40||index<dir+8||index>size-32)
+    return Corrupt<bool>();
+  Bytes lengths(16);
+  if(!Read(fd,dir,lengths.data(),8)||!Read(fd,index,lengths.data()+8,8))return Corrupt<bool>();
+  p=0;
+  std::uint64_t series_count,blocks;
+  if(!Take(lengths,p,series_count,8)||!Take(lengths,p,blocks,8)||
+     (index-dir-8)%24||series_count!=(index-dir-8)/24||
+     (size-32-index)%64||blocks!=(size-32-index)/64)return Corrupt<bool>();
+  constexpr std::size_t chunk=kIndexScratchBytes/2;
+  static_assert(chunk%24==0&&chunk%64==0);
+  Bytes dirs(std::min<std::uint64_t>(chunk,series_count*24));
+  Bytes indexes(std::min<std::uint64_t>(chunk,blocks*64));
+  std::uint64_t next=0,previous=0,base=0,loaded=0;
+  std::size_t d=0;
+  for(std::uint64_t row=0;row<series_count;++row){
+    if(row%(chunk/24)==0){
+      d=0;
+      if(!Read(fd,dir+8+24*row,dirs.data(),std::min<std::uint64_t>(chunk,(series_count-row)*24)))
+        return Corrupt<bool>();
+    }
+    std::uint64_t id,first,n;
+    if(!Take(dirs,d,id,8)||!Take(dirs,d,first,8)||!Take(dirs,d,n,8)||
+       (row&&id<=previous)||first!=next||!n||n>blocks-next)return Corrupt<bool>();
+    previous=id;
+    next+=n;
+    if(!ids.contains(id))continue;
+    for(auto i=first;i<next;++i){
+      if(i>=loaded){
+        auto len=std::min<std::uint64_t>(chunk,(blocks-i)*64);
+        if(!Read(fd,index+8+i*64,indexes.data(),len))return Corrupt<bool>();
+        base=i;loaded=i+len/64;
+      }
+      std::size_t b=(i-base)*64;
+      std::uint64_t owner,offset,points,lo,hi,sum,min,max;
+      if(!Take(indexes,b,owner,8)||!Take(indexes,b,offset,8)||!Take(indexes,b,points,8)||
+         !Take(indexes,b,lo,8)||!Take(indexes,b,hi,8)||!Take(indexes,b,sum,8)||
+         !Take(indexes,b,min,8)||!Take(indexes,b,max,8)||owner!=id||
+         !points||points>256||offset<56||offset>dir||points>(dir-offset)/16)return Corrupt<bool>();
+      auto low=std::bit_cast<std::int64_t>(lo),high=std::bit_cast<std::int64_t>(hi);
+      if(low>high)return Corrupt<bool>();
+      if(high>=start&&low<end)visit(id,{offset,points,low,high,std::bit_cast<double>(sum),
+          std::bit_cast<double>(min),std::bit_cast<double>(max)});
+    }
+  }
+  if(next!=blocks)return Corrupt<bool>();
+  return Result<bool>::Success(true);
+}
 Result<std::vector<SegmentSeries>> LocateSegmentSeries(const std::filesystem::path& root,
     const SegmentInfo& info,const std::set<SeriesId>& ids,std::int64_t start,std::int64_t end,
     std::uint64_t metadata_limit){
-  auto path=root/info.relative_path;int fd=::open(path.c_str(),O_RDONLY|O_CLOEXEC);
-  if(fd<0)return Result<std::vector<SegmentSeries>>::Failure(ErrorCode::PersistenceError,"cannot open Segment");
-  auto close=[&]{::close(fd);};
-  std::error_code ec;auto size=std::filesystem::file_size(path,ec);
-  if(ec||size<80||size>UINT32_MAX){close();return Corrupt<std::vector<SegmentSeries>>();}
-  Bytes head(56),foot(24);if(!Read(fd,0,head.data(),head.size())||!Read(fd,size-24,foot.data(),foot.size())){
-    close();return Corrupt<std::vector<SegmentSeries>>();}
-  std::size_t p=0;std::uint64_t magic=0,format=0,shard=0,window=0,generation=0,count=0,dir=0,index=0;
-  bool okay=Take(head,p,magic,8)&&Take(head,p,format,4)&&Take(head,p,shard,4)&&
-      Take(head,p,window,8)&&Take(head,p,generation,8)&&Take(head,p,count,8)&&
-      Take(head,p,dir,8)&&Take(head,p,index,8);
-  p=0;std::uint64_t dir2=0,index2=0,hash=0;
-  okay=okay&&Take(foot,p,dir2,8)&&Take(foot,p,index2,8)&&Take(foot,p,hash,8);
-  (void)count;(void)hash;
-  if(!okay||magic!=UINT64_C(0x31534d5354444254)||format!=1||shard!=info.shard||
-     std::bit_cast<std::int64_t>(window)!=info.window||generation!=info.generation||
-     dir!=dir2||index!=index2||dir<56||index<=dir||index>size-24){close();return Corrupt<std::vector<SegmentSeries>>();}
-  if(size-dir-24>metadata_limit){close();return Result<std::vector<SegmentSeries>>::Failure(
-      ErrorCode::ResourceExhausted,"Segment metadata exceeds query limit");}
-  // Read the Series Directory first and prune segments that contain none of the
-  // requested series, avoiding the (larger) Block Index read.
-  Bytes dir_bytes(index-dir);if(!Read(fd,dir,dir_bytes.data(),dir_bytes.size())){close();return Corrupt<std::vector<SegmentSeries>>();}
-  p=0;std::uint64_t nseries=0;if(!Take(dir_bytes,p,nseries,8)||nseries>(dir_bytes.size()-8)/24)
-    {close();return Corrupt<std::vector<SegmentSeries>>();}
-  std::map<SeriesId,std::pair<std::uint64_t,std::uint64_t>> directory;
-  bool any_target=false;
-  for(std::uint64_t i=0;i<nseries;++i){std::uint64_t id=0,first=0,n=0;
-    if(!Take(dir_bytes,p,id,8)||!Take(dir_bytes,p,first,8)||!Take(dir_bytes,p,n,8)||
-       !directory.emplace(id,std::make_pair(first,n)).second){close();return Corrupt<std::vector<SegmentSeries>>();}
-    if(ids.contains(id))any_target=true;}
-  if(p!=dir_bytes.size()){close();return Corrupt<std::vector<SegmentSeries>>();}
-  if(!any_target){close();return Result<std::vector<SegmentSeries>>::Success({});}
-  Bytes idx_bytes(size-24-index);if(!Read(fd,index,idx_bytes.data(),idx_bytes.size())){close();return Corrupt<std::vector<SegmentSeries>>();}
-  close();
-  p=0;std::uint64_t block_count=0;if(!Take(idx_bytes,p,block_count,8)||block_count>(idx_bytes.size()-8)/64)
-    return Corrupt<std::vector<SegmentSeries>>();
-  auto file=std::make_shared<SegmentFile>(path);
-  if(!file->valid())return Result<std::vector<SegmentSeries>>::Failure(ErrorCode::PersistenceError,"cannot pin Segment");
-  std::map<SeriesId,SegmentSeries> selected;
-  for(std::uint64_t i=0;i<block_count;++i){std::uint64_t id=0,offset=0,n=0,first=0,last=0,sum=0,min=0,max=0;
-    if(!Take(idx_bytes,p,id,8)||!Take(idx_bytes,p,offset,8)||!Take(idx_bytes,p,n,8)||
-       !Take(idx_bytes,p,first,8)||!Take(idx_bytes,p,last,8)||!Take(idx_bytes,p,sum,8)||
-       !Take(idx_bytes,p,min,8)||!Take(idx_bytes,p,max,8))return Corrupt<std::vector<SegmentSeries>>();
-    auto found=directory.find(id);if(found==directory.end()||i<found->second.first||
-       i>=found->second.first+found->second.second||n==0||n>256||offset>dir||n>(dir-offset)/16)
-      return Corrupt<std::vector<SegmentSeries>>();
-    auto first_time=std::bit_cast<std::int64_t>(first),last_time=std::bit_cast<std::int64_t>(last);
-    if(ids.contains(id)&&last_time>=start&&first_time<end){auto& series=selected[id];
-      series.id=id;series.file=file;series.blocks.push_back({offset,n,first_time,last_time,
-        std::bit_cast<double>(sum),std::bit_cast<double>(min),std::bit_cast<double>(max)});}
-  }
-  if(p!=idx_bytes.size())return Corrupt<std::vector<SegmentSeries>>();
-  std::vector<SegmentSeries> result;for(auto& [id,series]:selected){(void)id;result.push_back(std::move(series));}
-  return Result<std::vector<SegmentSeries>>::Success(std::move(result));
+  using ResultType=Result<std::vector<SegmentSeries>>;
+  auto file=std::make_shared<SegmentFile>(root/info.relative_path);
+  if(!file->valid())return ResultType::Failure(ErrorCode::PersistenceError,"cannot pin Segment");
+  std::vector<SegmentSeries> result;
+  bool overflow=false;
+  auto read=VisitSegmentBlocks(*file,info,ids,start,end,[&](SeriesId id,const BlockRef& block){
+    if(overflow)return;
+    bool fresh=result.empty()||result.back().id!=id;
+    auto bytes=sizeof(BlockRef)+(fresh?sizeof(SegmentSeries):0);
+    if(bytes>metadata_limit){overflow=true;return;}
+    metadata_limit-=bytes;
+    if(fresh)result.push_back({id,file,{}});
+    result.back().blocks.push_back(block);
+  });
+  if(!read)return ResultType::Failure(read.error().code,read.error().message);
+  if(overflow)return ResultType::Failure(ErrorCode::ResourceExhausted,"query source memory limit exceeded");
+  return ResultType::Success(std::move(result));
 }
 SegmentFile::SegmentFile(std::filesystem::path path):path_(std::move(path)){
   int fd=::open(path_.c_str(),O_RDONLY|O_CLOEXEC);
@@ -125,10 +157,14 @@ SegmentFile::SegmentFile(std::filesystem::path path):path_(std::move(path)){
   if(fd>=0)::close(fd);
 }
 SegmentFile::~SegmentFile()=default;
-Result<std::vector<DataPoint>> SegmentFile::ReadBlock(SeriesId id,const BlockRef& block) const {
-  BlockKey key{path_.generic_string(),block.offset};
-  if(auto cached=GlobalBlockCache().Get(key))
-    return Result<std::vector<DataPoint>>::Success(*cached);
+Result<std::vector<DataPoint>> SegmentFile::ReadBlock(SeriesId id,const BlockRef& block,
+                                                      bool use_cache) const {
+  BlockKey key;
+  if(use_cache){
+    key={path_.generic_string(),block.offset};
+    if(auto cached=GlobalBlockCache().Get(key))
+      return Result<std::vector<DataPoint>>::Success(*cached);
+  }
   blocks_read.fetch_add(1,std::memory_order_relaxed);
   int fd=::open(path_.c_str(),O_RDONLY|O_CLOEXEC);
   if(fd<0)return Result<std::vector<DataPoint>>::Failure(ErrorCode::PersistenceError,"Segment open failed");
@@ -149,7 +185,7 @@ Result<std::vector<DataPoint>> SegmentFile::ReadBlock(SeriesId id,const BlockRef
      std::bit_cast<std::uint64_t>(min)!=std::bit_cast<std::uint64_t>(block.min)||
      std::bit_cast<std::uint64_t>(max)!=std::bit_cast<std::uint64_t>(block.max))
     return Corrupt<std::vector<DataPoint>>();
-  GlobalBlockCache().Put(key,std::make_shared<const std::vector<DataPoint>>(points));
+  if(use_cache)GlobalBlockCache().Put(key,std::make_shared<const std::vector<DataPoint>>(points));
   return Result<std::vector<DataPoint>>::Success(std::move(points));
 }
 std::uint64_t ReadBlocks() noexcept {return blocks_read.load(std::memory_order_relaxed);}

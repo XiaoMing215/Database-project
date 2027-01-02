@@ -30,11 +30,37 @@ class QueryPermitPool:public std::enable_shared_from_this<QueryPermitPool> {
 };
 struct QueryLease {
   std::shared_ptr<std::atomic<std::uint64_t>> used;
-  std::uint64_t bytes=0;
+  std::uint64_t bytes=0,total_limit=0;
+  // The owning cursor grows its reservation only when it needs another
+  // simultaneous decode slot. Slots are reused until close.
+  bool Reserve(std::uint64_t amount){
+    auto current=used->load(std::memory_order_relaxed);
+    do {
+      if(current>total_limit||amount>total_limit-current)return false;
+    } while(!used->compare_exchange_weak(current,current+amount,std::memory_order_relaxed));
+    bytes+=amount;
+    return true;
+  }
   std::shared_ptr<QueryPermit> permit;
   ~QueryLease(){if(bytes)used->fetch_sub(bytes,std::memory_order_relaxed);}
 };
+using BlockKeyOrder=std::pair<std::int64_t,SeriesId>;
+struct QueryFile {
+  SegmentInfo info;
+  std::shared_ptr<SegmentFile> file;
+  // Lower bound for the next unread block, refined as each page is built.
+  BlockKeyOrder next;
+};
+struct PendingBlock {
+  BlockRef block;
+  SeriesId id;
+  std::size_t file;
+  BlockKeyOrder key() const {return {block.first,id};}
+};
 struct QuerySources {
+  std::set<SeriesId> ids;
+  std::vector<QueryFile> files;
+  std::size_t page_capacity=0;
   std::vector<SeriesView> memory;
   std::vector<SegmentSeries> segments;
   CommitVersion version=0,manifest_generation=0;

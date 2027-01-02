@@ -29,6 +29,7 @@ struct Config {
   // Optional caller cap; the source-byte budget remains the default bound.
   std::uint32_t query_file_limit = UINT32_MAX;
   std::uint64_t query_source_bytes = 4 * 1024 * 1024;
+  // Shared by live query metadata and simultaneous paged decode slots.
   std::uint64_t query_total_source_bytes = 64 * 1024 * 1024;
   // Maximum number of live Scan/Aggregate cursors. Additional callers wait.
   std::uint32_t query_concurrency_limit = 16;

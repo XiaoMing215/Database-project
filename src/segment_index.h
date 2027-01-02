@@ -19,7 +19,8 @@ class SegmentFile {
   SegmentFile& operator=(const SegmentFile&)=delete;
   bool valid() const noexcept {return valid_;}
   const std::filesystem::path& path() const noexcept {return path_;}
-  Result<std::vector<DataPoint>> ReadBlock(SeriesId id,const BlockRef& block) const;
+  Result<std::vector<DataPoint>> ReadBlock(SeriesId id,const BlockRef& block,
+                                           bool use_cache=true) const;
  private:
   std::filesystem::path path_;
   bool valid_=false;
@@ -29,6 +30,13 @@ struct SegmentSeries {
   std::shared_ptr<SegmentFile> file;
   std::vector<BlockRef> blocks;
 };
+// Visit matching entries in bounded chunks, without building the whole
+// directory or a vector of every selected block in the file.
+inline constexpr std::size_t kIndexScratchBytes=48*1024;
+using BlockVisitor=std::function<void(SeriesId,const BlockRef&)>;
+Result<bool> VisitSegmentBlocks(const SegmentFile& file,const SegmentInfo& info,
+    const std::set<SeriesId>& ids,std::int64_t start,std::int64_t end,
+    const BlockVisitor& visit);
 std::uint64_t ReadBlocks() noexcept;
 Result<std::vector<SegmentSeries>> LocateSegmentSeries(const std::filesystem::path& root,
     const SegmentInfo& info,const std::set<SeriesId>& ids,std::int64_t start,std::int64_t end,

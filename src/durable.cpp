@@ -476,6 +476,7 @@ Result<CommitVersion> Engine::DurableState::Recover() {
       return Result<CommitVersion>::Failure(ErrorCode::CorruptMetadata,"manifest shard outside configuration");
     auto validated=internal::ValidateSegment(path_,info);
     if(!validated)return Result<CommitVersion>::Failure(validated.error().code,validated.error().message);
+    info.min_timestamp=validated.value().min_timestamp;
   }
   if(checkpoint_.version>0) {
     if(segments_.empty()&&checkpoint_.cutoff_version!=checkpoint_.version&&checkpoint_.highwater.empty())
@@ -884,16 +885,10 @@ Result<internal::QuerySources> Engine::DurableState::Capture(const std::set<Seri
         ErrorCode::ResourceExhausted,"cannot allocate query lease");}
     lease->used=query_source_bytes_active_;
     lease->permit=std::move(sources.permit);
-    auto used=query_source_bytes_active_->load(std::memory_order_relaxed);
-    for(;;){
-      if(used>config_.query_total_source_bytes||
-         source_bytes>config_.query_total_source_bytes-used)
-        return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,
-            "concurrent query source budget exceeded");
-      if(query_source_bytes_active_->compare_exchange_weak(used,used+source_bytes,
-          std::memory_order_relaxed))break;
-    }
-    lease->bytes=source_bytes;
+    lease->total_limit=config_.query_total_source_bytes;
+    if(!lease->Reserve(source_bytes))
+      return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,
+          "concurrent query source budget exceeded");
     sources.lease=std::move(lease);
     return Result<internal::QuerySources>::Success(std::move(sources));
   };
@@ -935,28 +930,53 @@ Result<internal::QuerySources> Engine::DurableState::Capture(const std::set<Seri
   if(start==end)return finish();
   auto effective_start=std::max(start,sources.cutoff);
   if(effective_start>=end)return finish();
-  auto first_window=internal::WindowId(effective_start,config_.window_ms);
-  auto last_window=internal::WindowId(end-1,config_.window_ms);
-  std::uint32_t file_count=0;
-  for(const auto& info:segments){
-    if(info.window<first_window||info.window>last_window)continue;
-    auto located=internal::LocateSegmentSeries(path_,info,ids,effective_start,end,
+  if(segments.empty())return finish();
+
+  // Preserve the single-series block-statistics fast path. Wide scans pin
+  // files once and defer index traversal until the merge needs another page.
+  if(segments.size()==1&&ids.size()==1){
+    auto located=internal::LocateSegmentSeries(path_,segments.front(),ids,effective_start,end,
                                                config_.query_source_bytes-source_bytes);
     if(!located)return Result<internal::QuerySources>::Failure(located.error().code,located.error().message);
-    if(!located.value().empty()&&++file_count>config_.query_file_limit)
-      return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,"query Segment file limit exceeded");
-    for(auto& series:located.value()){
-      auto bytes=sizeof(internal::SegmentSeries)+series.blocks.size()*sizeof(internal::BlockRef);
-      if(bytes>config_.query_source_bytes-source_bytes)
-        return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,"query source memory limit exceeded");
-      source_bytes+=bytes;
-      sources.segments.push_back(std::move(series));
+    sources.segments=std::move(located.value());
+    for(const auto& series:sources.segments)
+      source_bytes+=sizeof(internal::SegmentSeries)+series.blocks.size()*sizeof(internal::BlockRef);
+  }else{
+    // Candidate paths have already been charged. Include separate pin
+    // handles, the file ordering vector, requested IDs and fixed scratch.
+    auto overhead=internal::kIndexScratchBytes+ids.size()*64;
+    for(const auto& info:segments)
+      overhead+=sizeof(internal::QueryFile)-sizeof(info)+sizeof(internal::SegmentFile)+
+          sizeof(std::size_t)+path_.native().size()+info.relative_path.native().size()+64;
+    if(overhead>config_.query_source_bytes-source_bytes)
+      return Result<internal::QuerySources>::Failure(ErrorCode::ResourceExhausted,"query snapshot limit exceeded");
+    source_bytes+=overhead;
+    const auto available=config_.query_source_bytes-source_bytes;
+    const auto target=std::max<std::size_t>(128,segments.size()*ids.size()*2);
+    sources.page_capacity=std::min<std::uint64_t>(target,
+        std::min<std::uint64_t>(4*1024*1024,available)/sizeof(internal::PendingBlock));
+    if(!sources.page_capacity)return Result<internal::QuerySources>::Failure(
+        ErrorCode::ResourceExhausted,"no space for query index page");
+    source_bytes+=sources.page_capacity*sizeof(internal::PendingBlock);
+    sources.ids=ids;
+    sources.files.reserve(segments.size());
+    for(auto& info:segments){
+      auto file=std::make_shared<internal::SegmentFile>(path_/info.relative_path);
+      if(!file->valid())return Result<internal::QuerySources>::Failure(
+          ErrorCode::PersistenceError,"cannot pin Segment");
+      auto first=info.min_timestamp;
+      sources.files.push_back({std::move(info),std::move(file),{first,0}});
     }
   }
   {
     std::lock_guard lock(mutex_);
-    for(const auto& series:sources.segments)
-      pins_[series.file->path()].push_back(series.file);
+    auto pin=[&](const auto& file){
+      auto& handles=pins_[file->path()];
+      std::erase_if(handles,[](const auto& weak){return weak.expired();});
+      handles.push_back(file);
+    };
+    for(const auto& series:sources.segments)pin(series.file);
+    for(const auto& candidate:sources.files)pin(candidate.file);
   }
   return finish();
 }
